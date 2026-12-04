@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Build
+        run: cargo build --release --workspace
+      - name: Tests
+        run: cargo test --release --workspace
+      - name: Clippy
+        run: cargo clippy --release --workspace --all-targets -- -D warnings
+      - name: Examples
+        shell: bash
+        run: |
+          mkdir -p out
+          for f in examples/*.clay; do
+            ./target/release/claykit run "$f" -o "out/$(basename "$f" .clay).glb"
+          done
+      - name: WebAssembly build
+        run: cargo build --release -p claykit-wasm --target wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: npm package
+        shell: bash
+        working-directory: npm
+        run: |
+          node build.js
+          node test.js
+          npm pack
+          mkdir -p ../out/npx && cd ../out/npx && npm init -y > /dev/null
+          npm install ../../npm/claykit-*.tgz
+          npx claykit run ../../examples/disc.clay -o disc.stl
+      - name: Native and WebAssembly outputs are identical
+        run: python bench/same_bytes.py
+      - name: MCP client session against the native and npm servers
+        run: |
+          pip install mcp
+          python bench/mcp_session.py
+
+  exports:
+    name: independent mesh check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install trimesh numpy scipy networkx lxml cadquery-ocp
+      - run: cargo build --release
+      - name: Export examples and check them with trimesh
+        run: |
+          mkdir -p out
+          for f in bracket disc pipe vase lamp mast; do
+            ./target/release/claykit run examples/$f.clay -o out/$f.stl -o out/$f.obj -o out/$f.glb -o out/$f.3mf -o out/$f.step
+          done
+          python bench/verify_exports.py out/*
+      - name: Read the STEP exports with OpenCASCADE
+        run: python bench/verify_step.py
