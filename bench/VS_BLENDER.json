@@ -1,0 +1,307 @@
+[
+ {
+  "case": "cube",
+  "title": "a 20 mm cube (start-up cost)",
+  "solids": 1,
+  "rows": [
+   {
+    "tool": "claykit",
+    "time": 0.00816330000088783,
+    "min": 0.007869199998822296,
+    "max": 0.009274399999412708,
+    "peak": 4833280,
+    "inner": null,
+    "mesh": {
+     "triangles": 12,
+     "closed": true,
+     "volume": 8000,
+     "pieces": 1,
+     "bytes": 684
+    }
+   },
+   {
+    "tool": "Blender EXACT",
+    "time": 2.524968200003059,
+    "min": 2.294870000001538,
+    "max": 2.7710726000004797,
+    "peak": 206565376,
+    "inner": 0.0031,
+    "mesh": {
+     "triangles": 12,
+     "closed": true,
+     "volume": 8000,
+     "pieces": 1,
+     "bytes": 684
+    }
+   }
+  ]
+ },
+ {
+  "case": "bracket",
+  "title": "L bracket: plate + wall, 6 holes",
+  "solids": 8,
+  "rows": [
+   {
+    "tool": "claykit",
+    "time": 0.06770110000070417,
+    "min": 0.06699079999816604,
+    "max": 0.0685431999991124,
+    "peak": 8024064,
+    "inner": null,
+    "mesh": {
+     "triangles": 3128,
+     "closed": true,
+     "volume": 80923.7432,
+     "pieces": 1,
+     "bytes": 156484
+    }
+   },
+   {
+    "tool": "Blender EXACT",
+    "time": 2.87455509999927,
+    "min": 2.83270149999953,
+    "max": 2.8976257000031183,
+    "peak": 294637568,
+    "inner": 0.561,
+    "mesh": {
+     "triangles": 1594,
+     "closed": true,
+     "volume": 80923.743,
+     "pieces": 1,
+     "bytes": 79784
+    }
+   },
+   {
+    "tool": "Blender MANIFOLD",
+    "time": 2.6431601000003866,
+    "min": 2.2339040000006207,
+    "max": 2.6957634999998845,
+    "peak": 212856832,
+    "inner": 0.0232,
+    "mesh": {
+     "triangles": 1590,
+     "closed": true,
+     "volume": 80923.743,
+     "pieces": 1,
+     "bytes": 79584
+    }
+   },
+   {
+    "tool": "Blender FLOAT",
+    "time": 2.4425093999998353,
+    "min": 2.2013738000023295,
+    "max": 2.593915699999343,
+    "peak": 209408000,
+    "inner": 0.056299999999999996,
+    "mesh": {
+     "triangles": 1612,
+     "closed": false,
+     "volume": 71662.7376,
+     "pieces": 1,
+     "bytes": 80684
+    }
+   }
+  ]
+ },
+ {
+  "case": "board",
+  "title": "panel, 24 blind holes flush with 4 faces",
+  "solids": 25,
+  "rows": [
+   {
+    "tool": "claykit",
+    "time": 0.08622230000037234,
+    "min": 0.0855507000014768,
+    "max": 0.09021500000017113,
+    "peak": 7479296,
+    "inner": null,
+    "mesh": {
+     "triangles": 2362,
+     "closed": true,
+     "volume": 5674579.81,
+     "pieces": 1,
+     "bytes": 118184
+    }
+   },
+   {
+    "tool": "Blender EXACT",
+    "time": 2.784758099998726,
+    "min": 2.696743199998309,
+    "max": 2.812296799998876,
+    "peak": 268005376,
+    "inner": 0.6232000000000001,
+    "mesh": {
+     "triangles": 2658,
+     "closed": true,
+     "volume": 5674579.81,
+     "pieces": 1,
+     "bytes": 132984
+    }
+   },
+   {
+    "tool": "Blender MANIFOLD",
+    "time": 2.1659807000032743,
+    "min": 2.1498742000003404,
+    "max": 2.177145899997413,
+    "peak": 215277568,
+    "inner": 0.0319,
+    "mesh": {
+     "triangles": 2500,
+     "closed": true,
+     "volume": 5674579.81,
+     "pieces": 1,
+     "bytes": 125084
+    }
+   },
+   {
+    "tool": "Blender FLOAT",
+    "time": 2.249032100000477,
+    "min": 2.215537600000971,
+    "max": 2.3230377999971097,
+    "peak": 216530944,
+    "inner": 0.11370000000000001,
+    "mesh": {
+     "triangles": 4238,
+     "closed": false,
+     "volume": 5652888.66,
+     "pieces": 1,
+     "bytes": 215884
+    }
+   }
+  ]
+ },
+ {
+  "case": "mast",
+  "title": "lattice mast, 148 beams joined",
+  "solids": 148,
+  "rows": [
+   {
+    "tool": "claykit",
+    "time": 0.741592500002298,
+    "min": 0.7400398999998288,
+    "max": 0.7650073999975575,
+    "peak": 11083776,
+    "inner": null,
+    "mesh": {
+     "triangles": 3874,
+     "closed": true,
+     "volume": 692.958006,
+     "pieces": 1,
+     "bytes": 193784
+    }
+   },
+   {
+    "tool": "Blender EXACT",
+    "time": 7.346064599998499,
+    "min": 7.310484300000098,
+    "max": 8.152364200002921,
+    "peak": 423469056,
+    "inner": 5.2174,
+    "mesh": {
+     "triangles": 6776,
+     "closed": true,
+     "volume": 692.953717,
+     "pieces": 1,
+     "bytes": 338884
+    }
+   },
+   {
+    "tool": "Blender MANIFOLD",
+    "time": 2.4034724999983155,
+    "min": 2.257475099999283,
+    "max": 3.041492800002743,
+    "peak": 243486720,
+    "inner": 0.1414,
+    "mesh": {
+     "triangles": 5286,
+     "closed": true,
+     "volume": 692.953717,
+     "pieces": 1,
+     "bytes": 264384
+    }
+   },
+   {
+    "tool": "Blender FLOAT",
+    "time": 2.9697942999991938,
+    "min": 2.7702525000022433,
+    "max": 3.315803599998617,
+    "peak": 236437504,
+    "inner": 0.7807000000000001,
+    "mesh": {
+     "triangles": 2241,
+     "closed": false,
+     "volume": 130.578479,
+     "pieces": 5,
+     "bytes": 125184
+    }
+   }
+  ]
+ },
+ {
+  "case": "lamp",
+  "title": "lamp shade, hollow sphere minus 280 holes",
+  "solids": 282,
+  "rows": [
+   {
+    "tool": "claykit",
+    "time": 3.3224311000012676,
+    "min": 3.2612665999986348,
+    "max": 3.3688884999974107,
+    "peak": 90824704,
+    "inner": null,
+    "mesh": {
+     "triangles": 92780,
+     "closed": true,
+     "volume": 732728.323,
+     "pieces": 1,
+     "bytes": 4639084
+    }
+   },
+   {
+    "tool": "Blender EXACT",
+    "time": 16.097206099999312,
+    "min": 15.985630300001503,
+    "max": 16.147928900001716,
+    "peak": 2063814656,
+    "inner": 14.0775,
+    "mesh": {
+     "triangles": 66034,
+     "closed": true,
+     "volume": 732728.456,
+     "pieces": 1,
+     "bytes": 3301784
+    }
+   },
+   {
+    "tool": "Blender MANIFOLD",
+    "time": 2.913426300001447,
+    "min": 2.876211400001921,
+    "max": 2.9258793000008154,
+    "peak": 390082560,
+    "inner": 0.937,
+    "mesh": {
+     "triangles": 66034,
+     "closed": true,
+     "volume": 732728.46,
+     "pieces": 1,
+     "bytes": 3301784
+    }
+   },
+   {
+    "tool": "Blender FLOAT",
+    "time": 15.936273600000277,
+    "min": 15.810335800000757,
+    "max": 16.36268310000014,
+    "peak": 366657536,
+    "inner": 13.963700000000001,
+    "mesh": {
+     "triangles": 65970,
+     "closed": false,
+     "volume": 717936.508,
+     "pieces": 1,
+     "bytes": 3298584
+    }
+   }
+  ]
+ }
+]

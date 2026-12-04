@@ -1,0 +1,32 @@
+# claykit
+
+> Headless 3D modeling for scripts and agents: a small pure-Rust binary (also WebAssembly and an MCP server) that turns a short text script into checked, closed solids, renders PNG previews without a GPU and exports STL, OBJ, GLB, 3MF, STEP and dimensioned SVG drawings. Apache-2.0 licence.
+
+Every result is validated (closed, 2-manifold, consistently oriented, no NaN) before anything is written. Booleans use exact predicates on an integer grid; smooth organic shapes are signed distance fields meshed into closed manifolds. The same input always gives byte-identical output.
+
+## Start here
+
+- [SKILL.md](https://github.com/OuterSpacee/claykit/blob/main/SKILL.md): how an agent should use claykit (write, check, render, export), with working examples
+- [Language reference](https://github.com/OuterSpacee/claykit/blob/main/crates/claykit/src/lang/spec.rs): the text printed by `claykit spec` (under 600 tokens)
+- [README](https://github.com/OuterSpacee/claykit/blob/main/README.md): install, commands, MCP setup, measured numbers, limits
+
+## Commands
+
+- `claykit spec`: language reference
+- `claykit check model.clay --json`: evaluate; parts, volumes, sizes, closed/genus, asserts, or an error with line, column, cause, hint and part names
+- `claykit run model.clay -o out.stl -o out.png`: evaluate and write files (.stl .obj .glb .3mf .step .png .svg); writes nothing on error
+- `claykit render model.clay -o view.png --view 4`: preview (iso, front, back, left, right, top, bottom, or a 2x2 sheet)
+- `claykit lint model.clay`: static checks, evaluation errors and overlapping, nested or duplicate parts; silent when clean
+- `claykit turntable model.clay -o frames/`: numbered PNG frames plus an animated PNG
+- `claykit drawing model.clay -o part.svg`: dimensioned front/top/right drawing
+- `claykit mcp` (or `npx claykit mcp`): MCP stdio server with the tools run, render, lint, spec, inspect
+
+## Examples
+
+- [examples/](https://github.com/OuterSpacee/claykit/tree/main/examples): bracket, disc, pipe, vase, board, lamp shade, lattice mast, human figure, sphere with tube, faceted rounds
+
+## Optional
+
+- [AGENTS.md](https://github.com/OuterSpacee/claykit/blob/main/AGENTS.md): code map and rules for contributors
+- [bench/RESULTS.md](https://github.com/OuterSpacee/claykit/blob/main/bench/RESULTS.md): measured sizes and timings
+- [bench/VS_BLENDER.md](https://github.com/OuterSpacee/claykit/blob/main/bench/VS_BLENDER.md): the same models in claykit and headless Blender (time, memory, size, result)

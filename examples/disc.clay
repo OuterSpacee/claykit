@@ -1,0 +1,13 @@
+# Disc with an off-centre hole and a bevelled rim, built three ways.
+units mm
+set seg = 96
+
+let disc = cyl(32, 4)
+let hole = cyl(6, 10, seg=48).move(15, 0, -3)
+
+part hole_first = (disc - hole).chamfer(0.8, edges="outer")
+part bevel_first = (disc.chamfer(0.8, edges="outer") - hole).move(x=80)
+part with_boss = (disc - hole + cyl(8, 6).move(-12, 0, 4)).chamfer(0.8, edges="outer").move(x=160).color("orange")
+
+assert abs(hole_first.volume - bevel_first.volume) < 1e-6 * hole_first.volume, "order must not matter"
+assert with_boss.closed

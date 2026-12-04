@@ -1,0 +1,9 @@
+# Intersection of two faceted round solids of the same radius: nearly
+# coincident facets and slivers everywhere.
+units mm
+
+part a = cyl(450, 100, seg=120) & cyl(450, 300, seg=123).rotate(z=0.1).move(z=-100)
+part b = (cyl(450, 100, seg=128) & cyl(450, 100, seg=128).rotate(z=0.05)).move(x=1000)
+
+assert a.closed and b.closed
+assert a.volume <= cyl(450, 100, seg=120).volume

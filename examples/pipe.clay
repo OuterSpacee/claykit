@@ -1,0 +1,10 @@
+# Bent pipe: sweep an annulus along a polyline, then add flanges.
+units mm
+set seg = 48
+
+let path = [[0, 0, 0], [0, 0, 60], [40, 0, 100], [120, 0, 100]]
+let wall = sweep(circle(12), path) - sweep(circle(10), [[0, 0, -1], [0, 0, 60], [40, 0, 100], [121, 0, 100]])
+let flange = cyl(22, 5) - cyl(10, 20).move(z=-5)
+
+part pipe = (wall + flange + flange.rotate(y=90).move(115, 0, 100)).color("silver")
+assert pipe.closed

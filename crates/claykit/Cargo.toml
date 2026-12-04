@@ -1,0 +1,11 @@
+[package]
+name = "claykit"
+description = "Headless solid and organic 3D modeling kernel with exact booleans, a small script language and a software renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libm.workspace = true
+miniz_oxide.workspace = true

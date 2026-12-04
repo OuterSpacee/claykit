@@ -1,0 +1,22 @@
+# Lattice mast: four posts on a 10 m square; every 8 m tier has an X brace
+# and a ring beam on each face. 12 tiers = 148 box beams of 0.6 m.
+units m
+
+let t = 0.6
+let a = 5
+let h = 8
+let tiers = 12
+let l = sqrt((2 * a) ^ 2 + h ^ 2)
+let tilt = atan2(h, 2 * a)
+
+fn post(sx, sy) = box(t, t, tiers * h).move(sx * a, sy * a)
+fn brace(k, face, s) = box(l, t, t, center=true).rotate(y=s * tilt).move(0, a, k * h + h / 2).rotate(z=90 * face)
+fn ring(k, face) = box(2 * a, t, t, center=true).move(0, a, (k + 1) * h).rotate(z=90 * face)
+
+let frame = union([for sx in [1, -1], sy in [1, -1]: post(sx, sy)])
+    + [for k in 0..tiers, f in 0..4, s in [1, -1]: brace(k, f, s)]
+    + [for k in 0..tiers, f in 0..4: ring(k, f)]
+part mast = frame.color("steelblue")
+
+assert mast.closed
+assert mast.parts == 1

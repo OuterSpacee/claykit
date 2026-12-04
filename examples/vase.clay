@@ -1,0 +1,10 @@
+# Vase: loft through four outlines, then hollow it with a 2 mm wall,
+# open at the top.
+units mm
+set seg = 72
+
+let body = loft([circle(30), ngon(6, 42).rotate(15), circle(22), circle(28)], z=[0, 60, 120, 160])
+part vase = body.shell(2, open="top", res=1.2).color("teal")
+
+assert vase.closed
+assert section(vase, z=80).loops == 2, "a horizontal cut shows the wall as two loops"

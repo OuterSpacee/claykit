@@ -1,0 +1,14 @@
+[package]
+name = "claykit-cli"
+description = "Command-line interface and MCP server for claykit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "claykit"
+path = "src/main.rs"
+
+[dependencies]
+claykit = { path = "../claykit" }

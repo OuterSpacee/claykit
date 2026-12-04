@@ -1,0 +1,18 @@
+# Perforated lamp shade: a thin spherical shell with 280 holes placed on a
+# Fibonacci sphere. All holes are cut in one batched difference.
+units mm
+set seg = 96
+
+let shell = sphere(150) - sphere(146)
+let n = 280
+let golden = 180 * (3 - sqrt(5))          # golden angle in degrees
+fn spot(i) = [
+    148 * sqrt(1 - (1 - 2 * (i + 0.5) / n) ^ 2) * cos(golden * i),
+    148 * sqrt(1 - (1 - 2 * (i + 0.5) / n) ^ 2) * sin(golden * i),
+    148 * (1 - 2 * (i + 0.5) / n)]
+
+part lamp = (shell - sphere(10.5, seg=16).at([for i in 0..n: spot(i)])).color("gold")
+
+assert lamp.closed
+assert lamp.genus == n - 1, "every hole should go through the shell"
+assert lamp.volume < shell.volume

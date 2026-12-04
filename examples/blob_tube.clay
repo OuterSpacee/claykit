@@ -1,0 +1,9 @@
+# A sphere smoothly fused with a thin curved tube (organic modeling).
+units m
+set res = 0.006
+
+let path = [for i in 0..41: [0.1 + 0.5 * sin(i * 3), 0, 0.5 - 0.5 * cos(i * 3)]]
+part blob = blend([ball(0.22), tube(path, 0.025)], k=0.03).color("teal")
+
+assert blob.closed
+assert blob.parts == 1

@@ -1,0 +1,24 @@
+{
+  "name": "claykit",
+  "version": "0.1.0",
+  "description": "Headless 3D modeling for scripts and agents: exact solid booleans, organic shapes, previews and STL/OBJ/GLB/3MF/STEP export, compiled to WebAssembly",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OuterSpacee/claykit.git"
+  },
+  "keywords": ["cad", "3d", "mesh", "csg", "sdf", "stl", "3mf", "step", "wasm", "mcp"],
+  "main": "index.js",
+  "types": "index.d.ts",
+  "bin": {
+    "claykit": "bin/claykit.js"
+  },
+  "files": ["index.js", "index.d.ts", "bin/claykit.js", "claykit.wasm", "README.md", "LICENSE", "NOTICE"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node test.js"
+  }
+}

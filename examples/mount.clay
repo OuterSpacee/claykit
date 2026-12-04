@@ -1,0 +1,20 @@
+# Motor mount: a plate with a pocket and a round boss. Inside corners are
+# filled with fillets; the top outline and the corners of the plate are
+# rounded, with sphere patches where three rounded edges meet. A label is
+# engraved into the top.
+units mm
+set seg = 48
+
+let plate = box(90, 60, 14)
+let pocket = box(36, 26, 20).move(-18, 0, 4)
+let boss = cyl(11, 12).move(24, 0, 7)
+let bore = cyl(5, 40).move(24, 0, -10)
+
+part mount = ((plate - pocket + boss)
+    .fillet(3, edges="concave")      # pocket floor, pocket corners, boss foot
+    .fillet(2, edges="top outer, vertical convex")
+    - bore
+    - text("MOTOR MOUNT", size=5, h=2).move(0, -23, 13.2)).color("#7a8796")
+
+assert mount.closed
+assert mount.genus == 1

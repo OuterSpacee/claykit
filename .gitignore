@@ -1,0 +1,10 @@
+/target
+/.venv
+/npm/*.tgz
+/npm/node_modules
+/out
+*.pyc
+__pycache__/
+/npm/claykit.wasm
+/npm/LICENSE
+/npm/NOTICE

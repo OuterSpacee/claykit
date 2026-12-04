@@ -1,0 +1,22 @@
+# Wall bracket: an L-shaped plate with a gusset, mounting holes and fillets.
+units mm
+set seg = 64
+
+let w = 60          # width
+let t = 6           # plate thickness
+let base = box(w, 80, t).move(y=40)
+let wall = box(w, t, 70).move(y=t / 2)
+let gusset = extrude(polygon([[0, 0], [60, 0], [0, 60]]), 6, center=true)
+    .rotate(x=90).rotate(z=90).move(x=0, y=t, z=t)
+
+let holes = cyl(3.2, 40).move(z=-5).at([[-18, 55, 0], [18, 55, 0]])
+let wall_holes = cyl(3.2, 40).rotate(x=90).move(y=20).at([[-18, 0, 45], [18, 0, 45]])
+
+part bracket = (base + wall + gusset - holes - wall_holes)
+    .fillet(2.5, edges="vertical convex")
+    .chamfer(1, edges="convex z>60")
+    .color("steelblue")
+
+assert bracket.closed
+assert clearance(bracket, box(10, 10, 10).move(0, -30, 0)) > 20
+print "mass in aluminium:", round(bracket.volume * 2.7e-3), "g"
