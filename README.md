@@ -89,12 +89,14 @@ wrote bracket.png (13092 bytes)
 
 ## Install
 
-The project is not on crates.io or npm yet. From a clone:
+```sh
+npm install -g claykit        # WebAssembly build, Node 20 or newer; or run it once with `npx claykit ...`
+```
+
+The native binary is built from source (the crates are not on crates.io yet):
 
 ```sh
-cargo install --path crates/claykit-cli      # native binary `claykit`
-cd npm && node build.js && npm pack          # WebAssembly package (needs the wasm32-unknown-unknown target)
-npm install -g ./claykit-0.1.0.tgz           # then `claykit ...` or `npx claykit ...`
+cargo install --git https://github.com/OuterSpacee/claykit claykit-cli    # binary `claykit`
 ```
 
 ## Commands
@@ -373,7 +375,7 @@ Exported files are also checked with independent tools:
   (an `assert` after every hole, say) forces one boolean per cut: 280 holes
   cut that way take tens of seconds (see Numbers).
 - **No GUI and no interactive viewer.** Previews are PNG files.
-- **Not on crates.io or npm yet.**
+- **Not on crates.io yet.** The npm package is published; the native binary is built from source.
 
 ## Licence
 
