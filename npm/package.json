@@ -1,6 +1,6 @@
 {
   "name": "claykit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Headless 3D modeling for scripts and agents: exact solid booleans, organic shapes, previews and STL/OBJ/GLB/3MF/STEP export, compiled to WebAssembly",
   "license": "Apache-2.0",
   "repository": {
