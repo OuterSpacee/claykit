@@ -1,6 +1,6 @@
 # Benchmark results
 
-Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04.
+Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04; the `knot.clay` row was added on 2026-12-05 with the same timer (three runs, median).
 
 - Machine: Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz, Windows 11
 - Toolchain: rustc 1.99.0 (b940084d7 2026-09-28)
@@ -20,7 +20,7 @@ Language reference (`claykit spec`): 1,652 characters, 598 (cl100k_base), 596 (o
 | check examples/board.clay | 82 ms | 2424 triangles, closed |
 | check examples/bracket.clay | 254 ms | 3110 triangles, closed |
 | check examples/disc.clay | 289 ms | 2480 triangles, closed |
-| check examples/figure.clay | 5,260 ms | 86472 triangles, closed |
+| check examples/knot.clay | 4,792 ms | 32330 triangles, closed |
 | check examples/lamp.clay | 2,688 ms | 91450 triangles, closed |
 | check examples/mast.clay | 671 ms | 4066 triangles, closed |
 | check examples/mount.clay | 674 ms | 8658 triangles, closed |

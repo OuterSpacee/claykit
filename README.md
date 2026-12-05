@@ -6,9 +6,9 @@ pure-Rust binary, also built as WebAssembly (`npx claykit`) and as an MCP
 server.
 
 <p align="center">
-  <img src="docs/images/bracket.png" width="32%" alt="Wall bracket with fillets, chamfers and holes">
-  <img src="docs/images/figure.png" width="24%" alt="Human figure blended from 100 ellipsoids">
-  <img src="docs/images/lamp.png" width="32%" alt="Lamp shade with 280 holes">
+  <img src="docs/images/bracket.png" width="31%" alt="Wall bracket with fillets, chamfers and holes">
+  <img src="docs/images/knot.png" width="31%" alt="Trefoil knot blended from 100 ellipsoids">
+  <img src="docs/images/lamp.png" width="31%" alt="Lamp shade with 280 holes">
 </p>
 
 | Measured on one machine ([bench/RESULTS.md](bench/RESULTS.md)) | |
@@ -19,7 +19,7 @@ server.
 | lamp shade: hollow sphere minus 280 holes | 2.7 s, 91 450 triangles |
 | lattice mast: 148 beams joined one statement at a time | 1.1 s |
 | 100 seeded boards, 24 blind holes each, one statement per hole | 23.9 s in total |
-| figure: 100 ellipsoids blended into one skin | 5.3 s, 86 472 triangles |
+| trefoil knot: 100 ellipsoids blended into one skin | 4.8 s, 32 330 triangles |
 | boolean fuzz: 60,000 random cases, all valid | 198 s |
 | bracket with 6 holes, start to STL file | 68 ms; headless Blender 5.2: 2.6 s ([comparison](#compared-with-headless-blender)) |
 
@@ -186,7 +186,7 @@ Every example runs in CI; the images are made by `python examples/render.py`.
 |---|---|---|
 | ![bracket](docs/images/bracket.png) [bracket](examples/bracket.clay): plate, wall and gusset with holes, fillets, chamfers | ![disc](docs/images/disc.png) [disc](examples/disc.clay): bevelled disc with a hole, built in both orders | ![pipe](docs/images/pipe.png) [pipe](examples/pipe.clay): swept bent tube with flanges |
 | ![vase](docs/images/vase.png) [vase](examples/vase.clay): loft through four outlines, shelled with an open top | ![board](docs/images/board.png) [board](examples/board.clay): panel with 24 seeded blind holes | ![lamp](docs/images/lamp.png) [lamp](examples/lamp.clay): hollow sphere with 280 Fibonacci holes |
-| ![mast](docs/images/mast.png) [mast](examples/mast.clay): lattice mast of 148 beams | ![figure](docs/images/figure.png) [figure](examples/figure.clay): 100 ellipsoids blended into one skin | ![blob_tube](docs/images/blob_tube.png) [blob_tube](examples/blob_tube.clay): sphere fused with a thin tube |
+| ![mast](docs/images/mast.png) [mast](examples/mast.clay): lattice mast of 148 beams | ![knot](docs/images/knot.png) [knot](examples/knot.clay): trefoil knot, 100 ellipsoids blended into one skin | ![blob_tube](docs/images/blob_tube.png) [blob_tube](examples/blob_tube.clay): sphere fused with a thin tube |
 | ![rounds](docs/images/rounds.png) [rounds](examples/rounds.clay): intersections of faceted rounds of equal radius | ![mount](docs/images/mount.png) [mount](examples/mount.clay): inside-corner fillets, sphere-patch corners, engraved text | ![four views](docs/images/bracket-4view.png) `render --view 4` |
 | ![turntable](docs/images/vase-turntable.png) `turntable` (animated PNG) | | |
 
@@ -216,7 +216,7 @@ while other builds were running on the same machine.
 | lattice mast: 148 beams joined one statement at a time | 1.1 s |
 | board: 24 blind holes, one statement and one `assert` per hole | 254 ms |
 | 100 seeded boards like the one above (total of 100 runs) | 23.9 s |
-| figure: 100 ellipsoids blended and simplified (86 472 triangles) | 5.3 s |
+| trefoil knot: 100 ellipsoids blended and simplified (32 330 triangles) | 4.8 s |
 | sphere fused with a thin tube (28 510 triangles) | 1.2 s |
 | vase: loft, shell with a 2 mm wall (13 912 triangles) | 4.0 s |
 | render the bracket to an 800x600 PNG (including evaluation) | 622 ms |
@@ -323,8 +323,8 @@ documentation tests, including:
   kernel level and as a script (hollow sphere with two near-tangent cuts and
   a 280-hole lamp shade; 148-beam lattice mast with equal volume per tier;
   200 seeded boards with 24 blind holes on one and four faces; intersections
-  of equal-radius faceted rounds; a bevelled disc in either order; a figure
-  from 100 ellipsoids and a sphere-tube blend at six resolutions; asserts,
+  of equal-radius faceted rounds; a bevelled disc in either order; a trefoil
+  knot from 100 ellipsoids and a sphere-tube blend at six resolutions; asserts,
   turntables and failures that name the parts);
 - 3 000 random boolean cases (60 000 more with
   `FUZZ_N=60000 cargo test --release --test bool_fuzz -- --ignored`),
@@ -369,7 +369,7 @@ Exported files are also checked with independent tools:
   only): letters are round-ended strokes, not outline fonts.
 - **No subdivision surfaces and no 2D sketch constraints.**
 - **Organic meshes are still large.** After simplification the
-  100-ellipsoid figure has 86 472 triangles (451 216 with
+  100-ellipsoid knot has 32 330 triangles (159 192 with
   `set simplify = false`); `res` sets the detail, and `.decimate(ratio)`
   reduces further without an error bound.
 - **One boolean per statement when cuts are interleaved.** Consecutive cuts

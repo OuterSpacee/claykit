@@ -1,0 +1,28 @@
+# A trefoil knot: 100 ellipsoids set along the knot's path and blended into one smooth skin.
+units mm
+set res = 10
+
+let n = 100
+let s = 120        # scale of the knot in the x/y plane
+let lift = 180     # how far the strands rise and dip to pass over each other
+let r = 68         # strand radius
+
+fn at(t) = [s * (sin(t) + 2 * sin(2 * t)), s * (cos(t) - 2 * cos(2 * t)), -lift * sin(3 * t)]
+fn dir(t) = [s * (cos(t) + 4 * cos(2 * t)), s * (-sin(t) + 4 * sin(2 * t)), -3 * lift * cos(3 * t)]
+
+# An ellipsoid lying along the path at angle t. Each is long enough to reach
+# well into its neighbours, so the skin has no ripples.
+fn piece(t) = ellipsoid(r, r, 120)
+    .rotate(y=acos(dir(t).z / norm(dir(t))))
+    .rotate(z=atan2(dir(t).y, dir(t).x))
+    .move(at(t))
+
+let pieces = [for i in 0..n: piece(i * 360 / n)]
+assert count(pieces) == 100
+
+# Tilted towards the default camera and lifted so that it rests on z=0.
+part knot = blend(pieces, k=16).rotate(x=45).rotate(z=25).move(z=396).color("#d8d6d2")
+assert knot.closed
+assert knot.parts == 1, "the skin must be one piece"
+assert knot.genus == 1, "the strands must not touch where they cross"
+print count(pieces), "ellipsoids,", knot.tris, "triangles"

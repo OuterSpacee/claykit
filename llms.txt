@@ -23,7 +23,7 @@ Every result is validated (closed, 2-manifold, consistently oriented, no NaN) be
 
 ## Examples
 
-- [examples/](https://github.com/OuterSpacee/claykit/tree/main/examples): bracket, disc, pipe, vase, board, lamp shade, lattice mast, human figure, sphere with tube, faceted rounds
+- [examples/](https://github.com/OuterSpacee/claykit/tree/main/examples): bracket, disc, pipe, vase, board, lamp shade, lattice mast, trefoil knot, sphere with tube, faceted rounds
 
 ## Optional
 

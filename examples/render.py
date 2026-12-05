@@ -13,7 +13,6 @@ OUT = os.path.join(ROOT, "docs", "images")
 # Example -> extra options (view and size).
 VIEWS = {
     "mast": ["--size", "600x800"],
-    "figure": ["--size", "600x800"],
 }
 
 

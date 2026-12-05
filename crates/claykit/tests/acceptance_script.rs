@@ -171,16 +171,16 @@ fn a5_disc_bevel_script() {
     assert!(part(&boss, "e").volume() > c.volume());
 }
 
-// 6a. Human figure from 100 ellipsoids blended into one skin.
+// 6a. Trefoil knot from 100 ellipsoids blended into one skin.
 #[test]
-fn a6_figure_script() {
+fn a6_knot_script() {
     let t = Instant::now();
-    let m = ok(include_str!("../../../examples/figure.clay"));
-    eprintln!("figure: {:?}", t.elapsed());
-    let f = part(&m, "figure");
+    let m = ok(include_str!("../../../examples/knot.clay"));
+    eprintln!("knot: {:?}", t.elapsed());
+    let f = part(&m, "knot");
     let r = f.report();
     assert_eq!(r.components, 1);
-    assert_eq!(r.genus(), 0);
+    assert_eq!(r.genus(), 1);
 }
 
 // 6b. Sphere fused with a thin curved tube at several resolutions.
