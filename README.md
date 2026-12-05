@@ -13,8 +13,8 @@ server.
 
 | Measured on one machine ([bench/RESULTS.md](bench/RESULTS.md)) | |
 |---|---:|
-| native binary (Windows, release) | 1,056,256 bytes |
-| WebAssembly module | 901,365 bytes (345,895 gzipped) |
+| native binary (Windows, release) | 1,060,352 bytes |
+| WebAssembly module | 905,087 bytes (347,294 gzipped) |
 | language reference (`claykit spec`) | 598 tokens (cl100k), 596 (o200k) |
 | lamp shade: hollow sphere minus 280 holes | 2.7 s, 91 450 triangles |
 | lattice mast: 148 beams joined one statement at a time | 1.1 s |
@@ -202,8 +202,8 @@ while other builds were running on the same machine.
 
 | | |
 |---|---:|
-| native binary, release (`claykit.exe`) | 1,056,256 bytes |
-| WebAssembly module | 901,365 bytes (345,895 gzipped) |
+| native binary, release (`claykit.exe`) | 1,060,352 bytes |
+| WebAssembly module | 905,087 bytes (347,294 gzipped) |
 | `claykit spec` | 1,652 characters, 598 tokens (cl100k), 596 (o200k) |
 
 | Task | Time |
@@ -253,7 +253,7 @@ closed solid. Full table, including Blender's Float solver:
 | panel, 24 blind holes flush with 4 faces | 86 ms, 7 MiB | 2.2 s, 205 MiB | 2.8 s, 256 MiB |
 | lattice mast, 148 beams joined | 0.74 s, 11 MiB | 2.4 s, 232 MiB | 7.3 s, 404 MiB |
 | lamp shade, hollow sphere minus 280 holes | 3.3 s, 87 MiB | 2.9 s, 372 MiB | 16.1 s, 1,968 MiB |
-| size on disk | 1,056,256 bytes, 1 file | 943,587,045 bytes, 6,525 files | |
+| size on disk | 1,060,352 bytes, 1 file | 943,587,045 bytes, 6,525 files | |
 
 What the numbers say:
 

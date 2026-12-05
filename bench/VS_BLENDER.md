@@ -22,7 +22,7 @@ Measured by `python bench/vs_blender.py --runs 5` on 2026-12-04.
 
 | | Bytes | Files |
 |---|---:|---:|
-| `claykit.exe` | 1,056,256 | 1 |
+| `claykit.exe` | 1,060,352 | 1 |
 | Blender install folder | 943,587,045 | 6,525 |
 
 ## Results

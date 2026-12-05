@@ -187,6 +187,12 @@ fn lin_to_srgb(c: f64) -> f64 {
 }
 
 /// Per-corner normals: average of neighbouring faces within a crease angle.
+///
+/// A lone triangle tilted against an otherwise smooth neighbourhood (a
+/// sliver, or a small fold left by meshing, often at the centre of a fan)
+/// takes the normal of that neighbourhood and is left out of its
+/// neighbours' averages. Kept as it is, it would be shaded as a dot and
+/// ringed by crease lines a pixel or two long.
 fn corner_normals(mesh: &Mesh) -> Vec<[V3; 3]> {
     let fnrm: Vec<V3> = mesh.tri.iter().map(|t| mesh.tri_normal(t)).collect();
     let unit: Vec<V3> = fnrm.iter().map(|n| normalize(*n)).collect();
@@ -197,6 +203,27 @@ fn corner_normals(mesh: &Mesh) -> Vec<[V3; 3]> {
         }
     }
     let cos_crease = m::sincos_deg(32.0).1;
+    let smooth = |a: u32, b: u32| dot(unit[a as usize], unit[b as usize]) >= cos_crease;
+    // Lone: every face across an edge is creased against it, and at each
+    // corner all the other faces lie within the crease angle of each other.
+    let lone: Vec<bool> = mesh
+        .tri
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let i = i as u32;
+            let creased_all_round = (0..3).all(|k| {
+                let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
+                let mut across = vt[a].iter().filter(|&&j| j != i && vt[b].contains(&j)).peekable();
+                across.peek().is_some() && across.all(|&j| !smooth(j, i))
+            });
+            creased_all_round
+                && t.iter().all(|&v| {
+                    let others: Vec<u32> = vt[v as usize].iter().copied().filter(|&j| j != i).collect();
+                    others.iter().enumerate().all(|(p, &a)| others[p + 1..].iter().all(|&b| smooth(a, b)))
+                })
+        })
+        .collect();
     mesh.tri
         .iter()
         .enumerate()
@@ -205,8 +232,10 @@ fn corner_normals(mesh: &Mesh) -> Vec<[V3; 3]> {
             for k in 0..3 {
                 let mut n = [0.0; 3];
                 for &j in &vt[t[k] as usize] {
-                    if dot(unit[j as usize], unit[i]) >= cos_crease {
-                        n = add(n, fnrm[j as usize]);
+                    let j = j as usize;
+                    let take = if lone[i] { j != i && !lone[j] } else { j == i || (!lone[j] && smooth(j as u32, i as u32)) };
+                    if take {
+                        n = add(n, fnrm[j]);
                     }
                 }
                 out[k] = if len(n) > 0.0 { normalize(n) } else { unit[i] };
@@ -218,6 +247,68 @@ fn corner_normals(mesh: &Mesh) -> Vec<[V3; 3]> {
 
 /// Render the items into an image.
 pub fn render(items: &[Item], o: &Opts) -> Image {
+    let f = rasterize(items, o);
+    let lines = if o.edges { outlines(&f) } else { Vec::new() };
+    // Background: soft vertical gradient.
+    let bg_top = [0.93, 0.94, 0.96];
+    let bg_bot = [0.80, 0.82, 0.86];
+    let (w, h, ss) = (f.w, f.h, o.ss.max(1));
+    let mut img = Image::new(o.w, o.h, [0, 0, 0, 255]);
+    let mut acc = vec![[0f64; 3]; (o.w * o.h) as usize];
+    for y in 0..h {
+        let t = y as f64 / h as f64;
+        let bg = [
+            srgb_to_lin(bg_top[0] * (1.0 - t) + bg_bot[0] * t),
+            srgb_to_lin(bg_top[1] * (1.0 - t) + bg_bot[1] * t),
+            srgb_to_lin(bg_top[2] * (1.0 - t) + bg_bot[2] * t),
+        ];
+        for x in 0..w {
+            let idx = (y * w + x) as usize;
+            let mut c = if f.depth[idx].is_finite() { f.col[idx] } else { bg };
+            if o.edges {
+                let e = lines[idx];
+                if e > 0.0 {
+                    for k in 0..3 {
+                        c[k] = c[k] * (1.0 - 0.85 * e) + 0.01 * e;
+                    }
+                }
+            }
+            let o_idx = ((y / ss) * o.w + x / ss) as usize;
+            for k in 0..3 {
+                acc[o_idx][k] += c[k];
+            }
+        }
+    }
+    let inv = 1.0 / (ss * ss) as f64;
+    for (i, a) in acc.iter().enumerate() {
+        for k in 0..3 {
+            img.px[i * 4 + k] = m::round(lin_to_srgb(a[k] * inv) * 255.0) as u8;
+        }
+    }
+    img
+}
+
+/// What the rasterizer leaves at every supersample.
+struct Frame {
+    w: u32,
+    h: u32,
+    /// World size of one supersample.
+    ext: f64,
+    /// Distance along the view direction; infinite where nothing was drawn.
+    depth: Vec<f64>,
+    /// Shaded linear colour.
+    col: Vec<V3>,
+    /// Interpolated (smoothed) normal, turned towards the camera.
+    nrm: Vec<V3>,
+    /// Triangle id, an index into `plane`; `u32::MAX` where nothing was drawn.
+    id: Vec<u32>,
+    /// Unit normal of every triangle in camera axes (right, up, forward);
+    /// entry 0 is unused.
+    plane: Vec<V3>,
+}
+
+/// Rasterize the items with the z-buffer at `ss` times the image size.
+fn rasterize(items: &[Item], o: &Opts) -> Frame {
     let ss = o.ss.max(1);
     let (w, h) = (o.w * ss, o.h * ss);
     let (right, up, fwd) = Cam::axes(o.view);
@@ -258,6 +349,7 @@ pub fn render(items: &[Item], o: &Opts) -> Image {
     let view_dir = scale(fwd, -1.0);
     let half = normalize(add(key, view_dir));
     let mut tri_id = 0u32;
+    let mut plane: Vec<V3> = vec![[0.0; 3]];
     for it in items {
         let mesh = it.mesh;
         if mesh.tri.is_empty() {
@@ -268,6 +360,8 @@ pub fn render(items: &[Item], o: &Opts) -> Image {
         let sp: Vec<(f64, f64, f64)> = mesh.pos.iter().map(|p| cam.project(*p)).collect();
         for (ti, t) in mesh.tri.iter().enumerate() {
             tri_id += 1;
+            let fnm = mesh.tri_normal(t);
+            plane.push([dot(fnm, right), dot(fnm, up), dot(fnm, fwd)]);
             let (a, b, c) = (sp[t[0] as usize], sp[t[1] as usize], sp[t[2] as usize]);
             let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
             if area == 0.0 || !area.is_finite() {
@@ -280,7 +374,6 @@ pub fn render(items: &[Item], o: &Opts) -> Image {
             if x0 > x1 || y0 > y1 {
                 continue;
             }
-            let fnm = normalize(mesh.tri_normal(t));
             let facing = dot(fnm, view_dir) >= 0.0;
             for y in y0..=y1 {
                 let py = y as f64 + 0.5;
@@ -320,74 +413,106 @@ pub fn render(items: &[Item], o: &Opts) -> Image {
             }
         }
     }
-    // Background: soft vertical gradient.
-    let bg_top = [0.93, 0.94, 0.96];
-    let bg_bot = [0.80, 0.82, 0.86];
-    let mut img = Image::new(o.w, o.h, [0, 0, 0, 255]);
-    let extent = 1.0 / sc;
-    let mut acc = vec![[0f64; 3]; (o.w * o.h) as usize];
-    for y in 0..h {
-        let t = y as f64 / h as f64;
-        let bg = [
-            srgb_to_lin(bg_top[0] * (1.0 - t) + bg_bot[0] * t),
-            srgb_to_lin(bg_top[1] * (1.0 - t) + bg_bot[1] * t),
-            srgb_to_lin(bg_top[2] * (1.0 - t) + bg_bot[2] * t),
-        ];
-        for x in 0..w {
-            let idx = (y * w + x) as usize;
-            let mut c = if depth[idx].is_finite() { col[idx] } else { bg };
-            if o.edges {
-                let e = edge_strength(&depth, &nbuf, &id, w, h, x, y, extent * 1.5);
-                if e > 0.0 {
-                    for k in 0..3 {
-                        c[k] = c[k] * (1.0 - 0.85 * e) + 0.01 * e;
-                    }
-                }
-            }
-            let o_idx = ((y / ss) * o.w + x / ss) as usize;
-            for k in 0..3 {
-                acc[o_idx][k] += c[k];
-            }
-        }
-    }
-    let inv = 1.0 / (ss * ss) as f64;
-    for (i, a) in acc.iter().enumerate() {
-        for k in 0..3 {
-            img.px[i * 4 + k] = m::round(lin_to_srgb(a[k] * inv) * 255.0) as u8;
-        }
-    }
-    img
+    Frame { w, h, ext: 1.0 / sc, depth, col, nrm: nbuf, id, plane }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn edge_strength(depth: &[f64], nbuf: &[V3], id: &[u32], w: u32, h: u32, x: u32, y: u32, dz: f64) -> f64 {
-    let i = (y * w + x) as usize;
-    let here = depth[i];
-    let mut e: f64 = 0.0;
-    for (ox, oy) in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1)] {
-        let (nx, ny) = (x as i64 + ox, y as i64 + oy);
-        if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
-            continue;
-        }
-        let j = (ny as u32 * w + nx as u32) as usize;
-        let there = depth[j];
-        match (here.is_finite(), there.is_finite()) {
-            (true, false) => e = 1.0,
-            (true, true) => {
-                // Only the nearer pixel draws the line, so lines stay thin.
-                if there - here > dz * 4.0 {
-                    e = 1.0;
-                } else if id[i] != id[j] {
-                    let c = dot(nbuf[i], nbuf[j]);
-                    if c < 0.82 && here <= there {
-                        e = e.max(((0.82 - c) / 0.25).min(1.0));
-                    }
-                }
-            }
-            _ => {}
+/// Outline strength of every supersample: 0 for none, 1 for a full line.
+///
+/// Lines are silhouettes against the background, occlusions (a nearer
+/// surface in front of a farther one) and creases. Each is drawn on the
+/// nearer of two neighbouring samples, so it is one sample wide; a
+/// silhouette or occlusion line then grows inwards where the surface next
+/// to it falls away steeply (see below).
+fn outlines(f: &Frame) -> Vec<f64> {
+    let (w, h) = (f.w, f.h);
+    let mut e = vec![0.0; (w * h) as usize];
+    let mut contour = vec![false; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y * w + x) as usize;
+            (e[i], contour[i]) = edge_at(f, x, y);
         }
     }
+    // Next to a silhouette or occlusion line on a surface that turns away
+    // from the view (the side of a cylinder, a fillet seen edge-on), the
+    // line grows inwards by up to three samples, one for each step that is
+    // deeper than six samples. Only samples joined to such a line grow, so
+    // a steep surface away from any outline gets no band of its own.
+    let steep = f.ext * 6.0;
+    let mut front: Vec<usize> = (0..e.len()).filter(|&i| contour[i] && e[i] >= 1.0).collect();
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for &j in &front {
+            let (x, y) = ((j % w as usize) as i64, (j / w as usize) as i64);
+            for (ox, oy) in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1)] {
+                let (nx, ny) = (x + ox, y + oy);
+                if nx < 0 || ny < 0 || nx >= w as i64 || ny >= h as i64 {
+                    continue;
+                }
+                let i = (ny as u32 * w + nx as u32) as usize;
+                if e[i] < 1.0 && f.depth[j] - f.depth[i] > steep {
+                    e[i] = 1.0;
+                    next.push(i);
+                }
+            }
+        }
+        front = next;
+    }
     e
+}
+
+/// Outline strength at one supersample, and whether it is a silhouette or
+/// occlusion line (rather than a crease).
+fn edge_at(f: &Frame, x: u32, y: u32) -> (f64, bool) {
+    let i = (y * f.w + x) as usize;
+    let here = f.depth[i];
+    if !here.is_finite() {
+        return (0.0, false);
+    }
+    let (mut e, mut contour) = (0.0f64, false);
+    for (ox, oy) in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1)] {
+        let (nx, ny) = (x as i64 + ox, y as i64 + oy);
+        if nx < 0 || ny < 0 || nx >= f.w as i64 || ny >= f.h as i64 {
+            continue;
+        }
+        let j = (ny as u32 * f.w + nx as u32) as usize;
+        let there = f.depth[j];
+        if !there.is_finite() {
+            return (1.0, true);
+        }
+        // Only the nearer sample of a pair draws, so lines stay thin; two
+        // samples of one triangle lie in one plane and never make a line.
+        if here > there || f.id[i] == f.id[j] {
+            continue;
+        }
+        // Occlusion: the step from this sample to the neighbour leaves the
+        // plane of one of the two triangles. Across a continuous surface the
+        // step stays in (or very near) both planes however steep the surface
+        // and however large the change in depth, so a slope seen almost
+        // edge-on is not mistaken for a gap. The strength ramps from two to
+        // four samples off the plane, so a fold that flattens out fades
+        // instead of breaking into dashes.
+        let d = [ox as f64 * f.ext, -(oy as f64) * f.ext, there - here];
+        let off = dot(d, f.plane[f.id[i] as usize]).abs().max(dot(d, f.plane[f.id[j] as usize]).abs());
+        let s = ((off - f.ext * 2.0) / (f.ext * 2.0)).min(1.0);
+        if s > e {
+            e = s;
+            contour = true;
+        }
+        if s >= 1.0 {
+            continue;
+        }
+        // Crease: the smoothed normals of the two triangles differ.
+        let c = dot(f.nrm[i], f.nrm[j]);
+        if c < 0.82 {
+            let s = ((0.82 - c) / 0.25).min(1.0);
+            if s > e {
+                e = s;
+                contour = false;
+            }
+        }
+    }
+    (e, contour)
 }
 
 /// Front, right, top and iso views in a 2x2 sheet, all at the same scale.
@@ -635,5 +760,79 @@ mod tests {
         assert_eq!(&p[..8], &PNG_SIG);
         let a = apng(&[img.clone(), img], 100);
         assert!(a.windows(4).any(|w| w == b"acTL"));
+    }
+
+    /// Groups of at most four line samples, one of them at half strength or
+    /// more, with no other line sample within two samples (one pixel of the
+    /// image): dots and dashes that belong to no line.
+    fn stray_specks(e: &[f64], w: usize, h: usize) -> usize {
+        let mut seen = vec![false; e.len()];
+        let mut count = 0;
+        for start in 0..e.len() {
+            if e[start] <= 0.0 || seen[start] {
+                continue;
+            }
+            seen[start] = true;
+            let (mut stack, mut size, mut strong) = (vec![start], 0, false);
+            while let Some(i) = stack.pop() {
+                size += 1;
+                strong |= e[i] >= 0.5;
+                let (x, y) = ((i % w) as i64, (i / w) as i64);
+                for ny in (y - 2).max(0)..=(y + 2).min(h as i64 - 1) {
+                    for nx in (x - 2).max(0)..=(x + 2).min(w as i64 - 1) {
+                        let j = ny as usize * w + nx as usize;
+                        if e[j] > 0.0 && !seen[j] {
+                            seen[j] = true;
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+            if size <= 4 && strong {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    /// Line samples in the middle of a 7x7 block of line samples. A line is
+    /// at most four samples wide, so these are bands.
+    fn band_samples(e: &[f64], w: usize, h: usize) -> usize {
+        let on = |x: usize, y: usize| e[y * w + x] >= 0.5;
+        let mut count = 0;
+        for y in 3..h.saturating_sub(3) {
+            for x in 3..w.saturating_sub(3) {
+                if (y - 3..=y + 3).all(|yy| (x - 3..=x + 3).all(|xx| on(xx, yy))) {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+
+    // These examples used to show dark bands on surfaces seen almost
+    // edge-on (the sides of the vase and the tube), frayed into dots and
+    // dashes where the band ran out, and blots where an occluding fold ends
+    // (the boss of the mount, seen from the right).
+    #[test]
+    fn outlines_have_no_bands_or_stray_specks() {
+        for (name, src) in [
+            ("vase", include_str!("../../../examples/vase.clay")),
+            ("mount", include_str!("../../../examples/mount.clay")),
+            ("blob_tube", include_str!("../../../examples/blob_tube.clay")),
+        ] {
+            let model = crate::lang::run(src, &crate::lang::NoHost).result.unwrap_or_else(|e| panic!("{}: {}", name, e.render(src)));
+            let items = crate::api::items(&model);
+            for view in [View::Iso, View::Front, View::Right, View::Top] {
+                let f = rasterize(&items, &Opts { view, ..Default::default() });
+                let e = outlines(&f);
+                let (w, h) = (f.w as usize, f.h as usize);
+                assert!(e.iter().filter(|&&v| v >= 0.5).count() > 3000, "{} {}: too few outlines", name, view.name());
+                let band = band_samples(&e, w, h);
+                assert_eq!(band, 0, "{} {}: {} samples inside outline bands", name, view.name(), band);
+                let specks = stray_specks(&e, w, h);
+                assert!(specks <= 2, "{} {}: {} stray outline specks", name, view.name(), specks);
+            }
+        }
     }
 }
