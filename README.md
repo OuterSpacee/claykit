@@ -16,7 +16,7 @@ Documentation: [synvor.com/open-source/claykit](https://synvor.com/open-source/c
 | Measured on one machine ([bench/RESULTS.md](bench/RESULTS.md)) | |
 |---|---:|
 | native binary (Windows, release) | 1,060,352 bytes |
-| WebAssembly module | 905,088 bytes (347,299 gzipped) |
+| WebAssembly module | 905,087 bytes (347,277 gzipped) |
 | language reference (`claykit spec`) | 598 tokens (cl100k), 596 (o200k) |
 | lamp shade: hollow sphere minus 280 holes | 2.7 s, 91 450 triangles |
 | lattice mast: 148 beams joined one statement at a time | 1.1 s |
@@ -205,7 +205,7 @@ while other builds were running on the same machine.
 | | |
 |---|---:|
 | native binary, release (`claykit.exe`) | 1,060,352 bytes |
-| WebAssembly module | 905,088 bytes (347,299 gzipped) |
+| WebAssembly module | 905,087 bytes (347,277 gzipped) |
 | `claykit spec` | 1,652 characters, 598 tokens (cl100k), 596 (o200k) |
 
 | Task | Time |
