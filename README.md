@@ -5,6 +5,8 @@ closed, checked solids, a preview image and standard files. One small
 pure-Rust binary, also built as WebAssembly (`npx claykit`) and as an MCP
 server.
 
+Documentation: [synvor.com/open-source/claykit](https://synvor.com/open-source/claykit)
+
 <p align="center">
   <img src="docs/images/bracket.png" width="31%" alt="Wall bracket with fillets, chamfers and holes">
   <img src="docs/images/knot.png" width="31%" alt="Trefoil knot blended from 100 ellipsoids">

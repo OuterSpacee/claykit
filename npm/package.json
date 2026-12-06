@@ -8,6 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/OuterSpacee/claykit.git"
   },
+  "homepage": "https://synvor.com/open-source/claykit",
   "keywords": ["cad", "3d", "mesh", "csg", "sdf", "stl", "3mf", "step", "wasm", "mcp"],
   "main": "index.js",
   "types": "index.d.ts",
