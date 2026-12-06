@@ -9,8 +9,8 @@ Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04; the `knot.cla
 | Size | Bytes |
 |---|---:|
 | native binary `claykit.exe` (release) | 1,060,352 |
-| WebAssembly module | 905,088 |
-| WebAssembly module, gzip -9 | 347,299 |
+| WebAssembly module | 905,087 |
+| WebAssembly module, gzip -9 | 347,277 |
 
 Language reference (`claykit spec`): 1,652 characters, 598 (cl100k_base), 596 (o200k_base) tokens.
 
