@@ -1,6 +1,7 @@
 {
   "name": "claykit",
-  "version": "0.1.1",
+  "version": "0.1.2",
+  "mcpName": "io.github.OuterSpacee/claykit",
   "description": "Headless 3D modeling for scripts and agents: exact solid booleans, organic shapes, previews and STL/OBJ/GLB/3MF/STEP export, compiled to WebAssembly",
   "license": "Apache-2.0",
   "repository": {
