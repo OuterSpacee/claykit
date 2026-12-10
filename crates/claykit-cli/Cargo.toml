@@ -12,4 +12,4 @@ name = "claykit"
 path = "src/main.rs"
 
 [dependencies]
-claykit = { path = "../claykit", version = "0.1.2" }
+claykit = { path = "../claykit", version = "0.1.3" }
