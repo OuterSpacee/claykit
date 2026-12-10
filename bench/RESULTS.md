@@ -1,6 +1,6 @@
 # Benchmark results
 
-Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04; the `knot.clay` row was added on 2026-12-05 with the same timer (three runs, median).
+Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04; the `knot.clay` row was added on 2026-12-05 with the same timer (three runs, median); the three size rows and the `vase.clay` row were measured again on 2026-12-11 after the loft change.
 
 - Machine: Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz, Windows 11
 - Toolchain: rustc 1.99.0 (b940084d7 2026-09-28)
@@ -8,9 +8,9 @@ Measured by `python bench/bench.py --runs 3 --long` on 2026-12-04; the `knot.cla
 
 | Size | Bytes |
 |---|---:|
-| native binary `claykit.exe` (release) | 1,060,352 |
-| WebAssembly module | 905,087 |
-| WebAssembly module, gzip -9 | 347,277 |
+| native binary `claykit.exe` (release) | 1,086,976 |
+| WebAssembly module | 929,326 |
+| WebAssembly module, gzip -9 | 356,277 |
 
 Language reference (`claykit spec`): 1,652 characters, 598 (cl100k_base), 596 (o200k_base) tokens.
 
@@ -26,7 +26,7 @@ Language reference (`claykit spec`): 1,652 characters, 598 (cl100k_base), 596 (o
 | check examples/mount.clay | 674 ms | 8658 triangles, closed |
 | check examples/pipe.clay | 186 ms | 3186 triangles, closed |
 | check examples/rounds.clay | 140 ms | 2228 triangles, closed |
-| check examples/vase.clay | 3,954 ms | 13912 triangles, closed |
+| check examples/vase.clay | 4,195 ms | 12382 triangles, closed |
 | mast, 12 tiers, 148 beams joined one at a time | 1,144 ms | 3066 triangles, closed |
 | board, 24 blind holes drilled one at a time | 254 ms | 2998 triangles, closed |
 | lamp shade with 100 holes | 971 ms | 44182 triangles, closed |

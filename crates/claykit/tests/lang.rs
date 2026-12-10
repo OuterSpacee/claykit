@@ -321,3 +321,60 @@ fn text_solids_engrave_and_emboss() {
     let a = claykit::io::step(&ok("part t = text(\"Ag\", size=6)\n"));
     assert_eq!(a, claykit::io::step(&ok("part t = text(\"Ag\", size=6)\n")));
 }
+
+#[test]
+fn loft_keeps_the_corners_of_its_profiles() {
+    let m = ok("part r2 = loft([rect(10, 30), rect(10, 30)], z=[0, 10])\nprint r2.volume, section(r2, z=5).area\npart tw = loft([rect(20, 20), rect(10, 30)], z=[0, 10]).move(x=40)\nprint section(tw, z=0.01).area, section(tw, z=9.99).area\n");
+    assert_eq!(m.prints[0], "3000 300");
+    assert!(close(solid(&m, "tw").volume(), 11000.0 / 3.0, 1e-9));
+    let s: Vec<f64> = m.prints[1].split(' ').map(|x| x.parse().unwrap()).collect();
+    assert!(close(s[0], 400.0, 1e-3) && close(s[1], 300.0, 1e-3), "{:?}", s);
+}
+
+#[test]
+fn loft_cuts_the_holes_of_its_profiles() {
+    let m = ok("part a = loft([rect(20, 20) - rect(10, 10), rect(20, 20) - rect(10, 10)], z=[0, 10])\npart b = loft([circle(10) - circle(4), rect(16, 16) - rect(6, 6)], z=[0, 10]).move(x=40)\n");
+    let a = solid(&m, "a");
+    assert!(close(a.volume(), 3000.0, 1e-9), "{}", a.volume());
+    assert_eq!(a.report().genus(), 1);
+    assert_eq!(solid(&m, "b").report().genus(), 1);
+    let e = err("part a = loft([circle(10) - circle(5), rect(16, 16)], z=[0, 10])\n");
+    assert!(e.contains("line 1, col 15") && e.contains("same number of holes") && e.contains("hint:"), "{}", e);
+}
+
+#[test]
+fn roundings_that_do_not_fit_are_argument_errors() {
+    // Used to give an empty part without a word.
+    let e = err("part b = box(10,10,10).fillet(50, edges=\"vertical\")\n");
+    assert!(e.contains("error (line 1, col 31): fillet(): radius 50 is too large for `<box at line 1>`"), "{}", e);
+    assert!(e.contains("|                               ^^\n"), "{}", e);
+    assert!(e.contains("hint: use a radius smaller than 5, or select fewer edges"), "{}", e);
+    let e = err("part b = box(10,10,10).chamfer(50, edges=\"vertical\")\n");
+    assert!(e.contains("chamfer(): size 50 is too large") && e.contains("smaller than 5"), "{}", e);
+    // Used to round the box into a smaller, wrong shape.
+    let e = err("part b = box(10,10,10).chamfer(6, edges=\"vertical\")\n");
+    assert!(e.contains("too large") && e.contains("smaller than 5"), "{}", e);
+    let e = err("part b = box(40,40,2).fillet(5, edges=\"top\")\n");
+    assert!(e.contains("too large") && e.contains("smaller than 2"), "{}", e);
+    // Used to return the box unchanged.
+    let e = err("part b = box(10,10,10).fillet(1e-5, edges=\"vertical\")\n");
+    assert!(e.contains("too small") && e.contains("hint:"), "{}", e);
+    // Sizes that fit still work.
+    let m = ok("part b = box(10,10,10).fillet(4.9, edges=\"vertical\")\n");
+    assert!(solid(&m, "b").volume() < 1000.0);
+}
+
+#[test]
+fn offsets_and_shells_that_remove_everything_are_errors() {
+    // Used to give an empty part without a word.
+    let e = err("part a = box(10,10,10).offset(-6)\n");
+    assert!(e.contains("error (line 1, col 24): offset(-6) removes the whole shape") && e.contains("hint: use an offset above -5"), "{}", e);
+    let e = err("part a = ball(5).offset(-6).move(x=3)\n");
+    assert!(e.contains("offset(-6) removes the whole shape") && e.contains("hint:"), "{}", e);
+    assert!(solid(&ok("part a = box(10,10,10).offset(-4)\n"), "a").volume() > 0.0);
+    // Shells thicker than the part were already errors; keep them so.
+    for s in ["box(10,10,10).shell(6)", "box(10,10,10).shell(5, open=\"top\")", "sphere(5).shell(5)"] {
+        let e = err(&format!("part a = {}\n", s));
+        assert!(e.contains("thicker than the part"), "{}", e);
+    }
+}

@@ -244,3 +244,139 @@ fn clearance_and_section() {
     let tube = claykit::boolean(&cylinder(5.0, 10.0, 64), &cylinder(3.0, 20.0, 64), claykit::BoolOp::Difference).unwrap();
     assert_eq!(ops::section(&tube, 2, 0.0).loops, 2);
 }
+
+type Outline = Vec<[f64; 2]>;
+
+fn l_shape() -> Vec<[f64; 2]> {
+    vec![[0.0, 0.0], [20.0, 0.0], [20.0, 5.0], [5.0, 5.0], [5.0, 15.0], [0.0, 15.0]]
+}
+
+fn rect(w: f64, h: f64) -> Vec<[f64; 2]> {
+    vec![[-w / 2.0, -h / 2.0], [w / 2.0, -h / 2.0], [w / 2.0, h / 2.0], [-w / 2.0, h / 2.0]]
+}
+
+fn area(p: &[[f64; 2]]) -> f64 {
+    claykit::poly2d::signed_area(p).abs()
+}
+
+fn loft_ok(profiles: &[Vec<[f64; 2]>], zs: &[f64], what: &str) -> Mesh {
+    let l = ops::loft(profiles, zs).unwrap_or_else(|e| panic!("{}: {}", what, e));
+    solid(&l, what);
+    assert_eq!(claykit::selfx::self_intersections(&l, 1), 0, "{}", what);
+    l
+}
+
+#[test]
+fn loft_keeps_every_profile_vertex() {
+    let circle = claykit::poly2d::circle;
+    let cases: Vec<(Vec<Outline>, Vec<f64>)> = vec![
+        (vec![rect(10.0, 30.0), rect(10.0, 30.0)], vec![0.0, 10.0]),
+        (vec![rect(20.0, 20.0), rect(10.0, 30.0)], vec![0.0, 10.0]),
+        (vec![l_shape(), l_shape()], vec![0.0, 7.0]),
+        (vec![rect(10.0, 30.0), circle(8.0, 48)], vec![0.0, 10.0]),
+        (vec![circle(10.0, 6), rect(12.0, 12.0)], vec![0.0, 10.0]),
+        (vec![rect(20.0, 20.0), circle(8.0, 40), circle(12.0, 5), rect(10.0, 30.0)], vec![0.0, 10.0, 20.0, 30.0]),
+        (vec![circle(10.0, 128), circle(8.0, 125)], vec![0.0, 10.0]),
+    ];
+    for (i, (profiles, zs)) in cases.iter().enumerate() {
+        let l = loft_ok(profiles, zs, &format!("case {}", i));
+        for (p, &z) in profiles.iter().zip(zs) {
+            for q in p {
+                assert!(l.pos.iter().any(|v| v[0] == q[0] && v[1] == q[1] && v[2] == z), "case {}: corner {:?} at z={} is missing", i, q, z);
+            }
+        }
+    }
+}
+
+#[test]
+fn loft_of_a_profile_to_its_copy_is_a_prism() {
+    let circle = claykit::poly2d::circle;
+    for (name, p) in [("rect", rect(10.0, 30.0)), ("L", l_shape()), ("ngon", circle(10.0, 7)), ("circle", circle(8.0, 48))] {
+        let l = loft_ok(&[p.clone(), p.clone()], &[0.0, 10.0], name);
+        let want = area(&p) * 10.0;
+        assert!((l.volume() - want).abs() < 1e-9 * want, "{}: {} vs {}", name, l.volume(), want);
+        for z in [1e-3, 5.0, 10.0 - 1e-3] {
+            let s = ops::section(&l, 2, z).area;
+            assert!((s - area(&p)).abs() < 1e-9 * area(&p), "{} at z={}: {} vs {}", name, z, s, area(&p));
+        }
+        // A prism has flat sides: no rows between the ends.
+        assert!(l.pos.iter().all(|v| v[2] == 0.0 || v[2] == 10.0), "{}", name);
+    }
+    // Moved and scaled copies give exact frusta (corner to corner).
+    let a = rect(20.0, 20.0);
+    let l = loft_ok(&[a.clone(), rect(10.0, 30.0)], &[0.0, 10.0], "rect to rect");
+    let want = 10.0 / 6.0 * (400.0 + 4.0 * 15.0 * 25.0 + 300.0);
+    assert!((l.volume() - want).abs() < 1e-9 * want, "{} vs {}", l.volume(), want);
+}
+
+#[test]
+fn loft_end_sections_match_the_profiles() {
+    let circle = claykit::poly2d::circle;
+    let cases = [
+        (rect(10.0, 30.0), circle(8.0, 48)),
+        (circle(10.0, 6), rect(12.0, 12.0)),
+        (rect(20.0, 20.0), rect(10.0, 30.0)),
+        (l_shape(), circle(6.0, 32)),
+        (circle(10.0, 4), rect(14.0, 14.0)),
+    ];
+    for (i, (a, b)) in cases.iter().enumerate() {
+        let l = loft_ok(&[a.clone(), b.clone()], &[0.0, 10.0], &format!("case {}", i));
+        let (s0, s1) = (ops::section(&l, 2, 1e-4).area, ops::section(&l, 2, 10.0 - 1e-4).area);
+        assert!((s0 - area(a)).abs() < 1e-3 * area(a), "case {}: bottom {} vs {}", i, s0, area(a));
+        assert!((s1 - area(b)).abs() < 1e-3 * area(b), "case {}: top {} vs {}", i, s1, area(b));
+    }
+}
+
+#[test]
+fn loft_between_different_outlines_has_little_twist() {
+    let circle = claykit::poly2d::circle;
+    // Little twist: the section half way is no smaller than both ends (a
+    // twisted ruled surface pinches in the middle).
+    let cases = [
+        (rect(20.0, 20.0), circle(11.0, 48)),
+        (circle(10.0, 6), rect(14.0, 14.0)),
+        (circle(10.0, 4), rect(14.142, 14.142)),
+        (circle(10.0, 64), circle(10.0, 60)),
+        (rect(10.0, 30.0), circle(9.0, 40)),
+    ];
+    for (i, (a, b)) in cases.iter().enumerate() {
+        let l = loft_ok(&[a.clone(), b.clone()], &[0.0, 10.0], &format!("case {}", i));
+        let mid = ops::section(&l, 2, 5.0).area;
+        assert!(mid >= 0.99 * area(a).min(area(b)), "case {}: {} in the middle, {} and {} at the ends", i, mid, area(a), area(b));
+    }
+    // Several profiles in a row.
+    loft_ok(&[circle(30.0, 72), circle(42.0, 6), circle(22.0, 72), circle(28.0, 72)], &[0.0, 60.0, 120.0, 160.0], "vase");
+}
+
+#[test]
+fn loft_is_deterministic() {
+    let circle = claykit::poly2d::circle;
+    let p = [rect(10.0, 30.0), circle(8.0, 40), l_shape()];
+    let a = ops::loft(&p, &[0.0, 5.0, 12.0]).unwrap();
+    let b = ops::loft(&p, &[0.0, 5.0, 12.0]).unwrap();
+    assert_eq!(a.pos, b.pos);
+    assert_eq!(a.tri, b.tri);
+}
+
+#[test]
+fn roundings_too_large_or_too_small_are_errors() {
+    // Too large: would have emptied the box, or rounded it into something
+    // else; the limit is half the face width when both sides are rounded.
+    let b = cuboid(10.0, 10.0, 10.0);
+    for (d, fillet) in [(50.0, true), (6.0, true), (50.0, false), (5.0, false)] {
+        let e = ops::edge_round_detailed(&b, d, &EdgeSel::parse("vertical").unwrap(), fillet, 8).unwrap_err();
+        assert_eq!(e.size.map(|s| s.0), Some(true), "{}", e.msg);
+        assert!((e.size.unwrap().1 - 5.0).abs() < 1e-9, "{}", e.msg);
+        assert!(e.msg.contains("does not fit on the convex edge from ["), "{}", e.msg);
+    }
+    let ok = ops::edge_round(&b, 4.9, &EdgeSel::parse("vertical").unwrap(), true, 8).unwrap();
+    solid(&ok, "4.9 of 5");
+    // A wall lower than the rounding, and a plate rounded on both sides.
+    let e = ops::edge_round_detailed(&cylinder(5.0, 2.0, 48), 3.0, &EdgeSel::parse("top").unwrap(), true, 8).unwrap_err();
+    assert!((e.size.unwrap().1 - 2.0).abs() < 1e-6, "{}", e.msg);
+    let e = ops::edge_round_detailed(&cuboid(10.0, 10.0, 2.0), 1.5, &EdgeSel::parse("all").unwrap(), true, 8).unwrap_err();
+    assert!((e.size.unwrap().1 - 1.0).abs() < 1e-9, "{}", e.msg);
+    // Too small to change anything.
+    let e = ops::edge_round_detailed(&b, 1e-5, &EdgeSel::parse("vertical").unwrap(), true, 8).unwrap_err();
+    assert_eq!(e.size.map(|s| s.0), Some(false), "{}", e.msg);
+}

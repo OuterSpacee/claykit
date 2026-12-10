@@ -303,6 +303,27 @@ fn selected(sel: &EdgeSel, e: &FEdge, mesh: &Mesh, ft: &Features, outer_of: &FxH
 /// with filler solids. Where three rounded edges meet at a right-angled
 /// corner, the corner becomes a sphere patch.
 pub fn edge_round(mesh: &Mesh, d: f64, sel: &EdgeSel, fillet: bool, seg: usize) -> Result<Mesh, String> {
+    edge_round_detailed(mesh, d, sel, fillet, seg).map_err(|e| e.msg)
+}
+
+/// Why an edge rounding failed. `size` is set when the size is the
+/// problem: `Some((true, x))` when it is too large and must stay below `x`,
+/// `Some((false, x))` when it is too small to change the part.
+#[derive(Clone, Debug)]
+pub struct RoundError {
+    pub msg: String,
+    pub size: Option<(bool, f64)>,
+}
+
+impl From<String> for RoundError {
+    fn from(msg: String) -> RoundError {
+        RoundError { msg, size: None }
+    }
+}
+
+/// [`edge_round`] with the size limit reported separately.
+pub fn edge_round_detailed(mesh: &Mesh, d: f64, sel: &EdgeSel, fillet: bool, seg: usize) -> Result<Mesh, RoundError> {
+    let kind = if fillet { "fillet" } else { "chamfer" };
     let ft = features(mesh)?;
     let edges = ft.edges(mesh);
     // Outer/inner classification of boundary loops.
@@ -331,12 +352,20 @@ pub fn edge_round(mesh: &Mesh, d: f64, sel: &EdgeSel, fillet: bool, seg: usize) 
     let sharp: Vec<&FEdge> = edges.iter().filter(|e| e.angle.abs() > 25.0 && !thin[e.f_left as usize] && !thin[e.f_right as usize]).collect();
     let chosen: Vec<&FEdge> = sharp.iter().copied().filter(|e| selected(sel, e, mesh, &ft, &outer_of)).collect();
     if chosen.is_empty() {
-        return Err(format!("no sharp edges match the selector ({} sharp edges in total)", sharp.len()));
+        return Err(format!("no sharp edges match the selector ({} sharp edges in total)", sharp.len()).into());
     }
     // Edge key -> (convex, handled).
     let mut chosen_set: FxHashMap<(u32, u32), (bool, bool)> = map();
     for e in &chosen {
         chosen_set.insert(ekey(e.a, e.b), (e.angle > 0.0, false));
+    }
+    if let Some((max, e, why)) = size_limit(mesh, &ft, &loops_of, &sharp, &chosen, fillet) {
+        if d >= max * (1.0 - 1e-9) {
+            return Err(RoundError {
+                msg: format!("a {} of {} does not fit on {}: {}; it must be smaller than {}", kind, fmt_num(d), edge_name(mesh, e), why, fmt_num(max)),
+                size: Some((true, max)),
+            });
+        }
     }
     let size = mesh.bbox().diag();
     let margin = d * 0.5 + size * 1e-4;
@@ -423,7 +452,107 @@ pub fn edge_round(mesh: &Mesh, d: f64, sel: &EdgeSel, fillet: bool, seg: usize) 
         let cut = union_all(cutters).map_err(|e| format!("could not combine the edge cutters: {}", e.msg))?;
         out = boolean(&out, &cut, BoolOp::Difference).map_err(|e| e.msg)?;
     }
+    // The checks above should make these impossible; never return an empty
+    // or untouched solid without saying so.
+    if out.is_empty() {
+        return Err(RoundError { msg: format!("a {} of {} removes the whole part", kind, fmt_num(d)), size: None });
+    }
+    let (v0, v1) = (mesh.volume(), out.volume());
+    if (v1 - v0).abs() <= 1e-12 * v0.abs() {
+        return Err(RoundError { msg: format!("a {} of {} is too small to change the part", kind, fmt_num(d)), size: Some((false, d)) });
+    }
     Ok(out)
+}
+
+/// The size from which a rounding no longer fits: the smallest, over the
+/// selected edges, of the room across each face next to the edge. A rounding
+/// of size d reaches `k * d` into each of its faces (k = 1 for a chamfer,
+/// 1 / tan(half the corner angle) for a fillet); measured across the face
+/// from points along the edge, that must end before the face does (at a
+/// sharp edge), or before the rounding of a selected edge on the far side
+/// begins. Returns the limit, the edge that sets it and a description of
+/// the face.
+fn size_limit<'a>(
+    mesh: &Mesh,
+    ft: &Features,
+    loops_of: &[Vec<Vec<u32>>],
+    sharp: &[&FEdge],
+    chosen: &[&'a FEdge],
+    fillet: bool,
+) -> Option<(f64, &'a FEdge, String)> {
+    let reach = |e: &FEdge| if fillet { 1.0 / m::tan(m::rad(180.0 - e.angle.abs()) / 2.0) } else { 1.0 };
+    let mut k_of: FxHashMap<(u32, u32), f64> = map();
+    for e in chosen {
+        k_of.insert(ekey(e.a, e.b), reach(e));
+    }
+    let mut is_sharp = crate::util::set();
+    for e in sharp {
+        is_sharp.insert(ekey(e.a, e.b));
+    }
+    let eps = mesh.bbox().diag() * 1e-9;
+    let mut best: Option<(f64, &FEdge, String)> = None;
+    for e in chosen {
+        let key = ekey(e.a, e.b);
+        let k = k_of[&key];
+        let (pa, pb) = (mesh.pos[e.a as usize], mesh.pos[e.b as usize]);
+        let t = normalize(sub(pb, pa));
+        for f in [e.f_left, e.f_right] {
+            let face = &ft.faces[f as usize];
+            // Direction across the face, away from the edge: towards the third
+            // corner of the edge's triangle in this face.
+            let [t0, t1] = ft.edge_tris[&key];
+            let tri = if ft.face_of[t0 as usize] == f { t0 } else { t1 };
+            let far = mesh.tri[tri as usize].iter().copied().find(|&x| x != e.a && x != e.b).unwrap_or(e.a);
+            let mut u = normalize(cross(face.normal, t));
+            if dot(u, sub(mesh.pos[far as usize], pa)) < 0.0 {
+                u = scale(u, -1.0);
+            }
+            let (ax, ay) = plane_axes(face.normal);
+            let dir = [dot(u, ax), dot(u, ay)];
+            for frac in [0.25, 0.5, 0.75] {
+                let o = to2(add(pa, scale(sub(pb, pa), frac)), face.point, ax, ay);
+                // First boundary segment the ray crosses.
+                let mut hit: Option<(f64, u32, u32)> = None;
+                for l in &loops_of[f as usize] {
+                    for i in 0..l.len() {
+                        let (a, b) = (l[i], l[(i + 1) % l.len()]);
+                        if ekey(a, b) == key {
+                            continue;
+                        }
+                        let p = to2(mesh.pos[a as usize], face.point, ax, ay);
+                        let q = to2(mesh.pos[b as usize], face.point, ax, ay);
+                        let s = [q[0] - p[0], q[1] - p[1]];
+                        let den = dir[0] * s[1] - dir[1] * s[0];
+                        if den.abs() < 1e-12 * m::hypot(s[0], s[1]) {
+                            continue;
+                        }
+                        let w = [p[0] - o[0], p[1] - o[1]];
+                        let dist = (w[0] * s[1] - w[1] * s[0]) / den;
+                        let along = (w[0] * dir[1] - w[1] * dir[0]) / den;
+                        if dist > eps && (-1e-9..=1.0 + 1e-9).contains(&along) && hit.is_none_or(|h| dist < h.0) {
+                            hit = Some((dist, a, b));
+                        }
+                    }
+                }
+                let Some((dist, a, b)) = hit else { continue };
+                // Only a sharp edge ends the face: past a smooth one (between
+                // the facets of a curved wall, or into a sliver) the surface
+                // goes on. Leaving through a neighbouring edge of the same
+                // corner (an acute corner) says nothing about the size either.
+                if !is_sharp.contains(&ekey(a, b)) || [a, b].iter().any(|v| *v == e.a || *v == e.b) {
+                    continue;
+                }
+                let (max, why) = match k_of.get(&ekey(a, b)) {
+                    Some(k2) => (dist / (k + k2), format!("the face next to it is {} across and the edge on its far side is rounded too", fmt_num(dist))),
+                    None => (dist / k, format!("the face next to it is only {} across", fmt_num(dist))),
+                };
+                if best.as_ref().is_none_or(|b| max < b.0) {
+                    best = Some((max, e, why));
+                }
+            }
+        }
+    }
+    best
 }
 
 fn at(p: V3) -> String {
@@ -844,62 +973,275 @@ pub fn sweep(profile: &[P2], path: &[V3]) -> Result<Mesh, String> {
     Ok(out)
 }
 
-fn resample(p: &[P2], n: usize) -> Vec<P2> {
-    let k = p.len();
-    let lens: Vec<f64> = (0..k).map(|i| m::hypot(p[(i + 1) % k][0] - p[i][0], p[(i + 1) % k][1] - p[i][1])).collect();
-    let total: f64 = lens.iter().sum();
-    // Start at the vertex closest to angle 0 around the centroid.
-    let c = p.iter().fold([0.0, 0.0], |s, q| [s[0] + q[0] / k as f64, s[1] + q[1] / k as f64]);
-    let start = (0..k)
-        .min_by(|&a, &b| {
-            let fa = m::atan2(p[a][1] - c[1], p[a][0] - c[0]).abs();
-            let fb = m::atan2(p[b][1] - c[1], p[b][0] - c[0]).abs();
-            fa.partial_cmp(&fb).unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .unwrap_or(0);
-    let mut out = Vec::with_capacity(n);
-    let mut seg = start;
-    let mut acc = 0.0;
-    for j in 0..n {
-        let target = total * j as f64 / n as f64;
-        while acc + lens[seg % k] < target && (seg - start) < k {
-            acc += lens[seg % k];
-            seg += 1;
-        }
-        let l = lens[seg % k];
-        let t = if l > 0.0 { ((target - acc) / l).clamp(0.0, 1.0) } else { 0.0 };
-        let (a, b) = (p[seg % k], p[(seg + 1) % k]);
-        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    }
-    out
+/// An outline with a parameter in [0, 1) at every vertex, increasing
+/// counter-clockwise from `u[0]`, the smallest. Points between two vertices
+/// lie on the straight edge joining them, at a linear parameter. Rings of
+/// different profiles correspond where their parameters are equal.
+struct Ring {
+    pts: Vec<P2>,
+    u: Vec<f64>,
 }
 
-/// Loft through horizontal profiles at the given heights.
+impl Ring {
+    /// Vertices with their parameters (any real numbers, taken modulo 1,
+    /// increasing cyclically in vertex order).
+    fn new(pts: &[P2], u: &[f64]) -> Ring {
+        let u: Vec<f64> = u.iter().map(|&x| frac(x)).collect();
+        let first = (0..u.len()).min_by(|&a, &b| u[a].partial_cmp(&u[b]).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or(0);
+        let n = pts.len();
+        Ring { pts: (0..n).map(|i| pts[(first + i) % n]).collect(), u: (0..n).map(|i| u[(first + i) % n]).collect() }
+    }
+
+    /// The point at parameter t (taken modulo 1).
+    fn at(&self, t: f64) -> P2 {
+        let n = self.u.len();
+        let t = frac(t);
+        let i = self.u.partition_point(|&x| x <= t);
+        let (a, b, ua, ub) = match i {
+            0 => (n - 1, 0, self.u[n - 1] - 1.0, self.u[0]),
+            _ if i == n => (n - 1, 0, self.u[n - 1], self.u[0] + 1.0),
+            _ => (i - 1, i, self.u[i - 1], self.u[i]),
+        };
+        let s = if ub > ua { ((t - ua) / (ub - ua)).clamp(0.0, 1.0) } else { 0.0 };
+        let (p, q) = (self.pts[a], self.pts[b]);
+        [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s]
+    }
+}
+
+/// x modulo 1, in [0, 1).
+fn frac(x: f64) -> f64 {
+    let r = x - m::floor(x);
+    if r < 1.0 {
+        r
+    } else {
+        0.0
+    }
+}
+
+/// Area centroid and size (square root of the area) of a CCW outline, used
+/// to compare the shapes of outlines of different sizes and positions.
+fn outline_frame(p: &[P2]) -> (P2, f64) {
+    let n = p.len();
+    let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
+    for i in 0..n {
+        let (q, r) = (p[i], p[(i + 1) % n]);
+        let w = q[0] * r[1] - r[0] * q[1];
+        a += w;
+        cx += (q[0] + r[0]) * w;
+        cy += (q[1] + r[1]) * w;
+    }
+    if a.abs() < 1e-300 {
+        return (p[0], 1.0);
+    }
+    ([cx / (3.0 * a), cy / (3.0 * a)], m::sqrt((a * 0.5).abs()))
+}
+
+/// How far apart two corresponding rings are, after moving both to their
+/// centroids and scaling them to unit size: the integral over the parameter
+/// of the squared distance between corresponding points (both rings are
+/// linear between consecutive vertex parameters, so this is exact).
+fn ring_mismatch(a: &Ring, fa: (P2, f64), b: &Ring, fb: (P2, f64)) -> f64 {
+    // Both parameter lists are sorted: merge them.
+    let mut ts: Vec<f64> = Vec::with_capacity(a.u.len() + b.u.len());
+    let (mut i, mut j) = (0, 0);
+    while i < a.u.len() || j < b.u.len() {
+        if j == b.u.len() || (i < a.u.len() && a.u[i] <= b.u[j]) {
+            ts.push(a.u[i]);
+            i += 1;
+        } else {
+            ts.push(b.u[j]);
+            j += 1;
+        }
+    }
+    let d = |t: f64| {
+        let (p, q) = (a.at(t), b.at(t));
+        [(q[0] - fb.0[0]) / fb.1 - (p[0] - fa.0[0]) / fa.1, (q[1] - fb.0[1]) / fb.1 - (p[1] - fa.0[1]) / fa.1]
+    };
+    let mut sum = 0.0;
+    for i in 0..ts.len() {
+        let (t0, t1) = (ts[i], if i + 1 < ts.len() { ts[i + 1] } else { ts[0] + 1.0 });
+        let (d0, d1) = (d(t0), d(t1));
+        sum += (t1 - t0) * (d0[0] * d0[0] + d0[1] * d0[1] + d0[0] * d1[0] + d0[1] * d1[1] + d1[0] * d1[0] + d1[1] * d1[1]) / 3.0;
+    }
+    sum
+}
+
+/// Parameters for the vertices of `p` that make it correspond to `prev`
+/// with as little twist as possible. Outlines with the same number of
+/// vertices are matched vertex to vertex (corner to corner) with the best
+/// rotation of the numbering, unless matching by arc length fits much
+/// better (a square to a diamond); otherwise the parameter is the arc
+/// length, started where it fits best.
+fn correspond(prev: &Ring, fprev: (P2, f64), p: &[P2]) -> Ring {
+    let fp = outline_frame(p);
+    let n = p.len();
+    let np: Vec<P2> = p.iter().map(|&q| [(q[0] - fp.0[0]) / fp.1, (q[1] - fp.0[1]) / fp.1]).collect();
+    let nq: Vec<P2> = prev.pts.iter().map(|&q| [(q[0] - fprev.0[0]) / fprev.1, (q[1] - fprev.0[1]) / fprev.1]).collect();
+    let w = arc_params(p);
+    // Start offsets for the arc length that put each vertex of one outline
+    // on the nearest point of the other.
+    let mut offs: Vec<f64> = Vec::with_capacity(n + nq.len());
+    for (k, &x) in np.iter().enumerate() {
+        offs.push(nearest_param(x, &nq, &prev.u) - w[k]);
+    }
+    for (j, &x) in nq.iter().enumerate() {
+        offs.push(prev.u[j] - nearest_param(x, &np, &w));
+    }
+    // Candidates: arc length from each offset, then (same vertex count only)
+    // vertex to vertex with each rotation of the numbering.
+    let shifts = if n == prev.pts.len() { n } else { 0 };
+    let mut best: [Option<(f64, Ring)>; 2] = [None, None];
+    for c in 0..offs.len() + shifts {
+        let (kind, u): (usize, Vec<f64>) = match c.checked_sub(offs.len()) {
+            None => (0, w.iter().map(|x| x + offs[c]).collect()),
+            Some(s) => (1, (0..n).map(|k| prev.u[(k + s) % n]).collect()),
+        };
+        let r = Ring::new(p, &u);
+        let cost = ring_mismatch(prev, fprev, &r, fp);
+        if best[kind].as_ref().is_none_or(|b| cost < b.0) {
+            best[kind] = Some((cost, r));
+        }
+    }
+    match best {
+        [Some(arc), Some(vtx)] => {
+            if vtx.0 <= 2.0 * arc.0 {
+                vtx.1
+            } else {
+                arc.1
+            }
+        }
+        [Some(arc), None] => arc.1,
+        _ => unreachable!("an outline has vertices"),
+    }
+}
+
+/// Arc length from vertex 0 to each vertex, as a fraction of the perimeter.
+fn arc_params(p: &[P2]) -> Vec<f64> {
+    let n = p.len();
+    let mut w = Vec::with_capacity(n);
+    let mut acc = 0.0;
+    for i in 0..n {
+        w.push(acc);
+        acc += m::hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]);
+    }
+    w.iter().map(|x| x / acc).collect()
+}
+
+/// Parameter of the point of the closed outline `set` (vertex parameters
+/// `u`) nearest to x.
+fn nearest_param(x: P2, set: &[P2], u: &[f64]) -> f64 {
+    let k = set.len();
+    let mut best = (f64::INFINITY, 0.0);
+    for i in 0..k {
+        let (a, b) = (set[i], set[(i + 1) % k]);
+        let ab = [b[0] - a[0], b[1] - a[1]];
+        let l2 = ab[0] * ab[0] + ab[1] * ab[1];
+        let s = if l2 > 0.0 { (((x[0] - a[0]) * ab[0] + (x[1] - a[1]) * ab[1]) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let d = [a[0] + ab[0] * s - x[0], a[1] + ab[1] * s - x[1]];
+        let dd = d[0] * d[0] + d[1] * d[1];
+        if dd < best.0 {
+            let (ua, ub) = (u[i], if i + 1 < k { u[i + 1] } else { u[0] + 1.0 });
+            best = (dd, ua + (ub - ua) * s);
+        }
+    }
+    best.1
+}
+
+/// Loft through horizontal profiles at the given heights. Every vertex of
+/// every profile is a vertex of the result; where profiles have different
+/// vertices, the others gain points on their edges at the corresponding
+/// places, so that lofting a profile to a copy of itself is an exact prism.
 pub fn loft(profiles: &[Vec<P2>], zs: &[f64]) -> Result<Mesh, String> {
     if zs.windows(2).any(|w| w[1] <= w[0]) {
         return Err("z heights must increase".into());
     }
-    let n = profiles.iter().map(|p| p.len()).max().unwrap_or(3).max(3);
-    let mut rings = Vec::new();
+    if profiles.len() < 2 || profiles.len() != zs.len() {
+        return Err("give at least 2 profiles and one z height per profile".into());
+    }
+    let mut outlines = Vec::with_capacity(profiles.len());
     for p in profiles {
-        let mut q = p.clone();
+        let mut q = poly2d::clean(p);
+        if q.len() < 3 || poly2d::signed_area(&q) == 0.0 {
+            return Err("a profile needs at least 3 points around a non-zero area".into());
+        }
         if poly2d::signed_area(&q) < 0.0 {
             q.reverse();
         }
-        rings.push(resample(&q, n));
+        outlines.push(q);
     }
+    let nmax = outlines.iter().map(|p| p.len()).max().unwrap_or(3);
+    // Corresponding parameters, each profile matched to the one below it.
+    let frames: Vec<(P2, f64)> = outlines.iter().map(|p| outline_frame(p)).collect();
+    let mut params: Vec<Ring> = Vec::with_capacity(outlines.len());
+    params.push(Ring::new(&outlines[0], &arc_params(&outlines[0])));
+    for i in 1..outlines.len() {
+        let r = correspond(&params[i - 1], frames[i - 1], &outlines[i]);
+        params.push(r);
+    }
+    // One shared list of parameters: every vertex of every profile, with
+    // parameters closer than TOL merged (at most one vertex of a profile
+    // in each group).
+    const TOL: f64 = 1e-6;
+    // Each ring's parameters are sorted; a parameter within TOL of 1 counts
+    // as just below 0, so that ring starts with it. Merge the rings in
+    // order of parameter (ties: lower profile first).
+    let key = |pi: usize, vi: usize| {
+        let u = params[pi].u[vi];
+        if u > 1.0 - TOL {
+            u - 1.0
+        } else {
+            u
+        }
+    };
+    let starts: Vec<usize> = params.iter().enumerate().map(|(pi, r)| (0..r.u.len()).find(|&vi| key(pi, vi) < 0.0).unwrap_or(0)).collect();
+    let mut next = vec![0usize; params.len()];
+    let total: usize = params.iter().map(|r| r.u.len()).sum();
+    let mut groups: Vec<(f64, Vec<Option<usize>>)> = Vec::new();
+    for _ in 0..total {
+        let mut pick: Option<(f64, usize, usize)> = None;
+        for (pi, r) in params.iter().enumerate() {
+            if next[pi] < r.u.len() {
+                let vi = (starts[pi] + next[pi]) % r.u.len();
+                let u = key(pi, vi);
+                if pick.is_none_or(|p| u < p.0) {
+                    pick = Some((u, pi, vi));
+                }
+            }
+        }
+        let Some((u, pi, vi)) = pick else { break };
+        next[pi] += 1;
+        match groups.last_mut() {
+            Some((t, own)) if u - *t <= TOL && own[pi].is_none() => own[pi] = Some(vi),
+            _ => {
+                let mut own = vec![None; params.len()];
+                own[pi] = Some(vi);
+                groups.push((u, own));
+            }
+        }
+    }
+    let n = groups.len();
+    let rings: Vec<Vec<P2>> =
+        (0..params.len()).map(|pi| groups.iter().map(|(t, own)| own[pi].map(|vi| params[pi].pts[vi]).unwrap_or_else(|| params[pi].at(*t))).collect()).collect();
+    let perimeter = |p: &Vec<P2>| (0..p.len()).map(|k| m::hypot(p[(k + 1) % p.len()][0] - p[k][0], p[(k + 1) % p.len()][1] - p[k][1])).sum::<f64>();
     // Rows between the profiles, at most four times as far apart as the
-    // points around a profile: the side then has short facets that follow
+    // vertices around a profile: the side then has short facets that follow
     // the ruled surface between two profiles, instead of long slivers that
-    // fold along their diagonals (and shade as streaks).
+    // fold along their diagonals (and shade as streaks). Where every side
+    // facet between two profiles is flat (corresponding edges parallel, as
+    // in a prism or a frustum), no rows are needed.
     let mut rows: Vec<(Vec<P2>, f64)> = Vec::new();
     for i in 0..rings.len() {
         if i > 0 {
             let (a, b) = (&rings[i - 1], &rings[i]);
-            let step = |r: &Vec<P2>| (0..n).map(|k| m::hypot(r[(k + 1) % n][0] - r[k][0], r[(k + 1) % n][1] - r[k][1])).sum::<f64>() / n as f64;
-            let spacing = step(a).min(step(b)).max(1e-12);
+            let flat = (0..n).all(|k| {
+                let k2 = (k + 1) % n;
+                let da = [a[k2][0] - a[k][0], a[k2][1] - a[k][1]];
+                let db = [b[k2][0] - b[k][0], b[k2][1] - b[k][1]];
+                (da[0] * db[1] - da[1] * db[0]).abs() <= 1e-12 * m::hypot(da[0], da[1]) * m::hypot(db[0], db[1])
+            });
+            let spacing = (perimeter(&outlines[i - 1]).min(perimeter(&outlines[i])) / nmax as f64).max(1e-12);
             let dz = zs[i] - zs[i - 1];
-            let extra = (m::ceil(dz / (4.0 * spacing)) as usize).clamp(1, 256);
+            let extra = if flat { 1 } else { (m::ceil(dz / (4.0 * spacing)) as usize).clamp(1, 256) };
             for j in 1..extra {
                 let t = j as f64 / extra as f64;
                 let row = (0..n).map(|k| [a[k][0] + (b[k][0] - a[k][0]) * t, a[k][1] + (b[k][1] - a[k][1]) * t]).collect();
@@ -922,14 +1264,23 @@ pub fn loft(profiles: &[Vec<P2>], zs: &[f64]) -> Result<Mesh, String> {
             out.tri.push([a, c, d]);
         }
     }
-    for (ri, flip) in [(0usize, true), (rows.len() - 1, false)] {
-        let tris = poly2d::triangulate(&rows[ri].0)?;
+    // Caps: the profile's own outline, triangulated, with the points added
+    // on its edges fanned in (a plain triangulation of the ring would make
+    // slivers out of nearly collinear points).
+    for (pi, ri, flip) in [(0usize, 0usize, true), (rings.len() - 1, rows.len() - 1, false)] {
+        let own: Vec<usize> = (0..n).filter(|&k| groups[k].1[pi].is_some()).collect();
+        let (extra, tris) = cap(&rows[ri].0, &own)?;
         let off = (ri * n) as u32;
+        let base = out.pos.len() as u32;
+        for q in &extra {
+            out.pos.push([q[0], q[1], rows[ri].1]);
+        }
+        let id = |k: usize| if k < n { off + k as u32 } else { base + (k - n) as u32 };
         for t in tris {
             if flip {
-                out.tri.push([off + t[0], off + t[2], off + t[1]]);
+                out.tri.push([id(t[0]), id(t[2]), id(t[1])]);
             } else {
-                out.tri.push([off + t[0], off + t[1], off + t[2]]);
+                out.tri.push([id(t[0]), id(t[1]), id(t[2])]);
             }
         }
     }
@@ -937,6 +1288,66 @@ pub fn loft(profiles: &[Vec<P2>], zs: &[f64]) -> Result<Mesh, String> {
         return Err("the loft intersects itself (profiles twist too much between layers)".into());
     }
     Ok(out)
+}
+
+/// Triangulate a CCW ring whose corners are the ring indices `own` (the
+/// other points lie on the straight edges between them). Returns extra
+/// points (indexed from `ring.len()`) and triangles: each triangle of the
+/// corners takes the points on one of its edges as a fan from the opposite
+/// corner, or, when several of its edges carry points, a fan around its
+/// centroid.
+fn cap(ring: &[P2], own: &[usize]) -> Result<(Vec<P2>, Vec<[usize; 3]>), String> {
+    let (n, m) = (ring.len(), own.len());
+    let corners: Vec<P2> = own.iter().map(|&k| ring[k]).collect();
+    let mut extra = Vec::new();
+    let mut out = Vec::new();
+    // Ring indices from corner i to the next corner, both included.
+    let side = |i: usize| -> Vec<usize> {
+        let (a, b) = (own[i], own[(i + 1) % m]);
+        let mut v = vec![a];
+        let mut k = a;
+        while k != b {
+            k = (k + 1) % n;
+            v.push(k);
+        }
+        v
+    };
+    for t in poly2d::triangulate(&corners)? {
+        let t = t.map(|x| x as usize);
+        // The triangle's edges, with the points on those that are edges of
+        // the outline.
+        let edges: Vec<Vec<usize>> = (0..3)
+            .map(|e| {
+                let (x, y) = (t[e], t[(e + 1) % 3]);
+                if y == (x + 1) % m {
+                    side(x)
+                } else {
+                    vec![own[x], own[y]]
+                }
+            })
+            .collect();
+        let busy: Vec<usize> = (0..3).filter(|&e| edges[e].len() > 2).collect();
+        match busy.len() {
+            0 => out.push([own[t[0]], own[t[1]], own[t[2]]]),
+            1 => {
+                let apex = own[t[(busy[0] + 2) % 3]];
+                for w in edges[busy[0]].windows(2) {
+                    out.push([w[0], w[1], apex]);
+                }
+            }
+            _ => {
+                let (a, b, c) = (corners[t[0]], corners[t[1]], corners[t[2]]);
+                extra.push([(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0]);
+                let centre = n + extra.len() - 1;
+                for e in &edges {
+                    for w in e.windows(2) {
+                        out.push([w[0], w[1], centre]);
+                    }
+                }
+            }
+        }
+    }
+    Ok((extra, out))
 }
 
 // ------------------------------------------------------------ decimation
