@@ -1,11 +1,30 @@
-# claykit
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-on-dark.svg">
+    <img src="docs/brand/wordmark-on-light.svg" alt="claykit" height="52">
+  </picture>
+</h1>
 
-Headless 3D modeling for scripts and agents. Write a short text script, get
-closed, checked solids, a preview image and standard files. One small
-pure-Rust binary, also built as WebAssembly (`npx claykit`) and as an MCP
-server.
+<p align="center"><b>Headless 3D modeling for scripts and agents</b></p>
 
-Documentation: [synvor.com/open-source/claykit](https://synvor.com/open-source/claykit)
+<p align="center">
+  <a href="https://www.npmjs.com/package/claykit"><img src="https://img.shields.io/npm/v/claykit?label=npm&color=E0764E" alt="npm version"></a>
+  <a href="https://crates.io/crates/claykit-cli"><img src="https://img.shields.io/crates/v/claykit-cli?label=crates.io&color=E0764E" alt="crates.io version"></a>
+  <a href="https://github.com/OuterSpacee/claykit/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/OuterSpacee/claykit/ci.yml?branch=main&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-8b949e" alt="Licence: Apache-2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://synvor.com/open-source/claykit">Documentation</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#use-from-an-agent">Use from an agent</a> ·
+  <a href="#examples">Examples</a> ·
+  <a href="#numbers">Numbers</a>
+</p>
+
+Write a short text script, get closed, checked solids, a preview image and
+standard files. One small pure-Rust binary, also built as WebAssembly
+(`npx claykit`) and as an MCP server.
 
 <p align="center">
   <img src="docs/images/bracket.png" width="31%" alt="Wall bracket with fillets, chamfers and holes">
