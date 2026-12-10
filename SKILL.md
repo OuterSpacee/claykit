@@ -102,7 +102,15 @@ A failed assert prints both sides of the comparison and the line.
 - Units apply to the whole file (`units mm|cm|m|in`); suffixes like `5mm`
   or `30deg` are accepted on numbers.
 - Angles are in degrees everywhere.
-- Fillet and chamfer sizes must fit inside the faces they touch; the error
-  says which part and suggests a smaller size.
+- Fillet and chamfer sizes must fit inside the faces they touch (half the
+  width of a face whose far edge is rounded too); a size that does not fit,
+  or one too small to change the part, is an error that names the edge and
+  gives the largest size that fits.
+- `.offset(-d)` deeper than the shape is an error that gives roughly the
+  deepest offset that leaves something.
+- `loft` keeps every corner of every profile; profiles with the same number
+  of corners are joined corner to corner. Profiles with holes (`p1 - p2`)
+  need the same number of holes; the n-th holes are lofted together and cut
+  out.
 - `import("file.stl")` reads files relative to the script; `--sandbox`
   forbids it.

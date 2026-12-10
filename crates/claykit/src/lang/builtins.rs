@@ -1,6 +1,6 @@
 //! Built-in functions, methods and solid properties.
 
-use super::eval::{check_valid, make_profile, need_profile, ops_err, parse_color, xform_value, Args, Ev};
+use super::eval::{check_valid, empty_offset_error, make_profile, need_profile, ops_err, parse_color, xform_value, Args, Ev};
 use super::parse::Pos;
 use super::value::{Profile, Shape, Value};
 use super::Error;
@@ -183,12 +183,41 @@ pub(crate) fn call(ev: &mut Ev, n: &str, a: &Args, p: Pos) -> Result<Value, Erro
             if zs.len() != list.len() || list.len() < 2 {
                 return Err(Error::pos(p, "loft(): give at least 2 profiles and one z height per profile"));
             }
-            let mut outs = Vec::new();
+            let mut prs = Vec::new();
             for v in list.iter() {
-                outs.push(need_profile(v, a.a_at("profiles"), "loft")?.outer.clone());
+                prs.push(need_profile(v, a.a_at("profiles"), "loft")?);
             }
-            let mesh = ops::loft(&outs, &zs).map_err(|e| ops_err(p, "loft", e))?;
+            let outs: Vec<Vec<P2>> = prs.iter().map(|pr| pr.outer.clone()).collect();
+            let mut mesh = ops::loft(&outs, &zs).map_err(|e| ops_err(p, "loft", e))?;
             check_valid(&mesh, p, "loft", "loft")?;
+            // Holes: the i-th hole of every profile is lofted the same way
+            // (and carried straight on past both ends) and cut out.
+            let nh = prs[0].holes.len();
+            if let Some(i) = prs.iter().position(|pr| pr.holes.len() != nh) {
+                return Err(Error::pos(
+                    a.a_at("profiles"),
+                    format!("loft(): every profile needs the same number of holes (profile 1 has {}, profile {} has {})", nh, i + 1, prs[i].holes.len()),
+                )
+                .hint("loft the outlines and subtract the holes as separate solids"));
+            }
+            if nh > 0 {
+                let ext = (zs[zs.len() - 1] - zs[0]) * 0.05;
+                let mut hz = vec![zs[0] - ext];
+                hz.extend_from_slice(&zs);
+                hz.push(zs[zs.len() - 1] + ext);
+                let mut cut = Vec::new();
+                for h in 0..nh {
+                    let mut hp: Vec<Vec<P2>> = prs.iter().map(|pr| pr.holes[h].clone()).collect();
+                    hp.insert(0, hp[0].clone());
+                    hp.push(hp[hp.len() - 1].clone());
+                    let hm = ops::loft(&hp, &hz).map_err(|e| ops_err(p, "loft of a hole", e))?;
+                    check_valid(&hm, p, "loft", "loft of a hole")?;
+                    cut.push(hm);
+                }
+                let c = crate::boolean::union_all(cut).map_err(|e| ev.bool_err("union", &["holes".into()], e, p))?;
+                mesh =
+                    crate::boolean::boolean(&mesh, &c, BoolOp::Difference).map_err(|e| ev.bool_err("difference", &["outline".into(), "holes".into()], e, p))?;
+            }
             Ok(ev.shape(mesh, "loft", p))
         }
         "rect" => {
@@ -717,8 +746,18 @@ pub(crate) fn method(ev: &mut Ev, r: Value, n: &str, a: &Args, p: Pos) -> Result
             } else {
                 1
             };
-            let mesh = ops::edge_round(&s.mesh, d, &sel, n == "fillet", seg)
-                .map_err(|e| Error::pos(p, format!("{} of `{}` failed: {}", n, s.label, e)).part(&s.label))?;
+            let (arg, what) = if n == "chamfer" { ("d", "size") } else { ("r", "radius") };
+            let mesh = ops::edge_round_detailed(&s.mesh, d, &sel, n == "fillet", seg).map_err(|e| match e.size {
+                Some((true, max)) => Error::pos(a.a_at(arg), format!("{}(): {} {} is too large for `{}`", n, what, fmt_num(d), s.label))
+                    .note(e.msg)
+                    .hint(format!("use a {} smaller than {}, or select fewer edges", what, fmt_num(max)))
+                    .part(&s.label),
+                Some((false, _)) => Error::pos(a.a_at(arg), format!("{}(): {} {} is too small for `{}`", n, what, fmt_num(d), s.label))
+                    .note(e.msg)
+                    .hint(format!("use a larger {}, or leave out the {}", what, n))
+                    .part(&s.label),
+                None => Error::pos(p, format!("{} of `{}` failed: {}", n, s.label, e.msg)).part(&s.label),
+            })?;
             check_valid(&mesh, p, &s.label, n)?;
             Ok(Value::Solid(Rc::new(Shape { mesh: Rc::new(mesh), color: s.color, label: s.label.clone() })))
         }
@@ -746,6 +785,13 @@ pub(crate) fn method(ev: &mut Ev, r: Value, n: &str, a: &Args, p: Pos) -> Result
             }
             let res = if a.a_has("res") { a.a_pos("res")? } else { ev.field_res(&f) };
             let mesh = f.mesh(res).map_err(|e| Error::pos(p, format!("{}: {}", n, e)))?;
+            if mesh.tri.is_empty() && !f.bbox.is_empty() {
+                if let Some(e) = empty_offset_error(&f, p) {
+                    return Err(e);
+                }
+                return Err(Error::pos(p, format!("{}: nothing is left at resolution {}; the shape is thinner than one cell", n, fmt_num(res)))
+                    .hint("use a smaller `res`"));
+            }
             let mesh = ev.simplified(mesh, res);
             check_valid(&mesh, p, "shape", n)?;
             let (color, label) = match &r {

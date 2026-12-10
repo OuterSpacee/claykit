@@ -15,8 +15,8 @@ Documentation: [synvor.com/open-source/claykit](https://synvor.com/open-source/c
 
 | Measured on one machine ([bench/RESULTS.md](bench/RESULTS.md)) | |
 |---|---:|
-| native binary (Windows, release) | 1,060,352 bytes |
-| WebAssembly module | 905,087 bytes (347,277 gzipped) |
+| native binary (Windows, release) | 1,086,976 bytes |
+| WebAssembly module | 929,326 bytes (356,277 gzipped) |
 | language reference (`claykit spec`) | 598 tokens (cl100k), 596 (o200k) |
 | lamp shade: hollow sphere minus 280 holes | 2.7 s, 91 450 triangles |
 | lattice mast: 148 beams joined one statement at a time | 1.1 s |
@@ -204,8 +204,8 @@ while other builds were running on the same machine.
 
 | | |
 |---|---:|
-| native binary, release (`claykit.exe`) | 1,060,352 bytes |
-| WebAssembly module | 905,087 bytes (347,277 gzipped) |
+| native binary, release (`claykit.exe`) | 1,086,976 bytes |
+| WebAssembly module | 929,326 bytes (356,277 gzipped) |
 | `claykit spec` | 1,652 characters, 598 tokens (cl100k), 596 (o200k) |
 
 | Task | Time |
@@ -220,7 +220,7 @@ while other builds were running on the same machine.
 | 100 seeded boards like the one above (total of 100 runs) | 23.9 s |
 | trefoil knot: 100 ellipsoids blended and simplified (32 330 triangles) | 4.8 s |
 | sphere fused with a thin tube (28 510 triangles) | 1.2 s |
-| vase: loft, shell with a 2 mm wall (13 912 triangles) | 4.0 s |
+| vase: loft, shell with a 2 mm wall (12 382 triangles) | 4.2 s |
 | render the bracket to an 800x600 PNG (including evaluation) | 622 ms |
 | turntable: 24 frames 480x360 plus the animated PNG | 2.0 s |
 | pipe: write STL, OBJ, GLB, 3MF and STEP | 229 ms |
@@ -255,7 +255,7 @@ closed solid. Full table, including Blender's Float solver:
 | panel, 24 blind holes flush with 4 faces | 86 ms, 7 MiB | 2.2 s, 205 MiB | 2.8 s, 256 MiB |
 | lattice mast, 148 beams joined | 0.74 s, 11 MiB | 2.4 s, 232 MiB | 7.3 s, 404 MiB |
 | lamp shade, hollow sphere minus 280 holes | 3.3 s, 87 MiB | 2.9 s, 372 MiB | 16.1 s, 1,968 MiB |
-| size on disk | 1,060,352 bytes, 1 file | 943,587,045 bytes, 6,525 files | |
+| size on disk | 1,086,976 bytes, 1 file | 943,587,045 bytes, 6,525 files | |
 
 What the numbers say:
 
@@ -296,8 +296,16 @@ What the numbers say:
   (whole face loops become rings): cutters subtracted at outside edges,
   fillers added at inside edges, and a cube-minus-ball patch at each
   right-angled corner where three rounded edges meet, all with the exact
-  boolean. Before building a filler, each edge is checked against the faces
-  next to it; one that does not fit is an error that names the edge.
+  boolean. Before building anything, each edge is checked against the faces
+  next to it (measured across each face to its far edge, shared with the
+  rounding there if that edge is selected too); a size that does not fit is
+  an error that names the edge and gives the largest size that fits, and a
+  rounding that would leave nothing or change nothing is an error too.
+- **Loft** joins the profiles through every corner of every profile:
+  where profiles differ, each gains points on its edges where the others
+  have corners, matched corner to corner when the counts agree and by arc
+  length with the least twist otherwise. A profile lofted to a copy of
+  itself is an exact prism. Holes are lofted the same way and cut out.
 - **Consecutive cuts** of the same solid (`x = x - a` on several lines in a
   row) are applied as one batched difference, so writing one statement per
   hole costs about the same as one statement with a list of holes.
@@ -365,8 +373,8 @@ Exported files are also checked with independent tools:
   cylinder). Only right-angled corners where three rounded edges meet get a
   sphere patch; other corners keep the shape where the edge rounds meet,
   and a rounded loop follows sharp corners of its outline with a mitre. An
-  inside edge whose neighbouring faces are narrower than the rounding is an
-  error that names the edge, not a silent sharp edge.
+  edge whose neighbouring faces are narrower than the rounding is an error
+  that names the edge, not a silent sharp edge or an empty part.
 - **Text uses one stroke font** (Hershey Roman Simplex, printable ASCII
   only): letters are round-ended strokes, not outline fonts.
 - **No subdivision surfaces and no 2D sketch constraints.**

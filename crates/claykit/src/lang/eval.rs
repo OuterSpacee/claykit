@@ -869,6 +869,11 @@ impl<'h> Ev<'h> {
             Value::Field(f) => {
                 let res = self.res_for(f);
                 let mesh = f.mesh(res).map_err(|e| Error::pos(p, format!("meshing `{}` failed: {}", what, e)))?;
+                if mesh.tri.is_empty() {
+                    if let Some(e) = empty_offset_error(f, p) {
+                        return Err(e.part(what));
+                    }
+                }
                 let mesh = self.simplified(mesh, res);
                 check_valid(&mesh, p, what, "meshing")?;
                 Ok(Rc::new(Shape { mesh: Rc::new(mesh), color: None, label: what.into() }))
@@ -1219,6 +1224,36 @@ impl<'h> Ev<'h> {
             _ => Err(Error::pos(p, format!("a {} has no property `{}`", r.type_name(), n))),
         }
     }
+}
+
+/// The error for an organic shape that meshed to nothing because an inward
+/// offset (`.offset(-d)`) is deeper than the shape: names the offset and the
+/// deepest one that leaves something. None for other empty shapes.
+pub(crate) fn empty_offset_error(f: &Field, p: Pos) -> Option<Error> {
+    let mut node = &f.node;
+    while let crate::sdf::Node::Xf(_, _, inner) = node {
+        node = &inner.node;
+    }
+    let crate::sdf::Node::Offset(d, inner) = node else { return None };
+    if *d >= 0.0 || inner.bbox.is_empty() {
+        return None;
+    }
+    // Deepest point of the shape below its surface, sampled on a grid.
+    let (lo, size) = (inner.bbox.min, inner.bbox.size());
+    let n = 33;
+    let mut deep: f64 = 0.0;
+    for k in 0..n {
+        for j in 0..n {
+            for i in 0..n {
+                let t = |c: usize, ax: usize| lo[ax] + size[ax] * c as f64 / (n - 1) as f64;
+                deep = deep.max(-inner.eval([t(i, 0), t(j, 1), t(k, 2)]));
+            }
+        }
+    }
+    Some(
+        Error::pos(p, format!("offset({}) removes the whole shape: no point of it is more than about {} below its surface", fmt_num(*d), fmt_num(deep)))
+            .hint(format!("use an offset above -{}", fmt_num(deep))),
+    )
 }
 
 pub(crate) fn check_valid(m: &Mesh, p: Pos, what: &str, op: &str) -> Result<(), Error> {
