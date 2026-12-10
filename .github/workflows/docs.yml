@@ -1,0 +1,32 @@
+name: Docs examples
+
+# The test suite runs the code blocks in README.md and SKILL.md. Changes to
+# those two files skip the full CI run and get this one Linux job instead.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "SKILL.md"
+  pull_request:
+    paths:
+      - "README.md"
+      - "SKILL.md"
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  docs:
+    name: README and SKILL examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run the documented examples
+        run: cargo test --release -p claykit --test docs
